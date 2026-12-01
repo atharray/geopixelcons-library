@@ -4,51 +4,43 @@
     // ============================================================
     if (_settings.startShiftLock) {
         try {
-            const _pw = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
-
-            // `shiftDown` is a closure variable inside the site's script — NOT a
-            // window property (window.shiftDown is always undefined). We cannot read
-            // or write it directly. Instead we must go through toggleShiftDown() to
-            // actually flip it. We wrap toggleShiftDown first so we can track the
-            // current lock state ourselves, then use that in the FindRandomArt patch.
-            let _lockOn = false;
-
-            if (typeof _pw.toggleShiftDown === 'function') {
-                const _origToggle = _pw.toggleShiftDown;
-                _pw.toggleShiftDown = function () {
-                    _lockOn = !_lockOn;
-                    dbgPush('toggleShiftDown: _lockOn \u2192 ' + _lockOn);
-                    return _origToggle.apply(this, arguments);
+            // GeoPixels keeps shiftDown in the page's lexical scope. Its
+            // keybind handlers can reset it without calling toggleShiftDown.
+            function installShiftLock() {
+                if (typeof shiftDown === 'undefined' || typeof window.toggleShiftDown !== 'function') return;
+                let buttonLock = false;
+                const toggle = window.toggleShiftDown;
+                window.toggleShiftDown = function (...args) {
+                    const result = toggle.apply(this, args);
+                    buttonLock = shiftDown;
+                    return result;
                 };
-            }
+                if (!shiftDown) window.toggleShiftDown();
+                const clearReleasedLock = () => {
+                    if (!shiftDown) buttonLock = false;
+                };
+                window.addEventListener('keyup', clearReleasedLock);
+                window.addEventListener('blur', clearReleasedLock);
+                document.addEventListener('visibilitychange', clearReleasedLock);
 
-            // Enable lock on startup (goes through our wrapper, so _lockOn = true).
-            if (typeof _pw.toggleShiftDown === 'function') {
-                _pw.toggleShiftDown();
-                console.log('[GeoPixelcons++] \u2705 Shift Lock enabled on startup');
-                dbgPush('startShiftLock: enabled on startup, _lockOn=' + _lockOn);
-            }
-
-            // Patch FindRandomArt: temporarily call toggleShiftDown() to flip the
-            // closure shiftDown to false before the call, then restore it after.
-            if (typeof _pw.FindRandomArt === 'function') {
-                const _origFRA = _pw.FindRandomArt;
-                _pw.FindRandomArt = async function () {
-                    const _wasLocked = _lockOn;
-                    if (_wasLocked && typeof _pw.toggleShiftDown === 'function') {
-                        _pw.toggleShiftDown(); // _lockOn=false, closure shiftDown=false
-                    }
+                const find = window.FindRandomArt;
+                if (typeof find !== 'function') return;
+                window.FindRandomArt = function (...args) {
+                    if (!buttonLock || !shiftDown) return find.apply(this, args);
+                    // The native function chooses its destination synchronously.
+                    // Leave the button and pending requests alone while it runs.
+                    shiftDown = false;
                     try {
-                        return await _origFRA.apply(this, arguments);
+                        return find.apply(this, args);
                     } finally {
-                        if (_wasLocked && typeof _pw.toggleShiftDown === 'function') {
-                            _pw.toggleShiftDown(); // _lockOn=true, closure shiftDown=true
-                        }
+                        shiftDown = true;
                     }
                 };
-                dbgPush('startShiftLock: FindRandomArt patched');
             }
-
+            const script = document.createElement('script');
+            script.textContent = '(' + installShiftLock.toString() + ')();';
+            (document.head || document.documentElement).appendChild(script);
+            script.remove();
             _featureStatus.startShiftLock = 'ok';
         } catch (err) {
             _featureStatus.startShiftLock = 'error';

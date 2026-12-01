@@ -524,6 +524,19 @@ test('manual restore() honours the same guards as the hook', () => {
     assert.equal(api.getState().lastReason, 'manual');
 });
 
+test('restores cached World tiles only after the site makes World visible again', () => {
+    const site = makeFakeSite({ resident: [] });
+    let worldVisible = false;
+    site.context.isBaseLayerVisible = () => worldVisible;
+    const api = site.install();
+
+    assert.equal(api.restore(), false);
+    assert.equal(site.draws.length, 0);
+    worldVisible = true;
+    assert.equal(api.restore(), true);
+    assert.ok(setEq(site.gpuKeys(), HOME_SET));
+});
+
 // ---- tile loading radius --------------------------------------------------
 
 test('configure() clamps radius to 1..4 and the cache budget to >= 0', () => {

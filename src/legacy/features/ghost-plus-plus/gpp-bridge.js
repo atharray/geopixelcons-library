@@ -138,35 +138,33 @@
         return Array.isArray(raw) ? raw : [];
     }
 
-    // Direct bitmap access into the live map's tile cache for progress/error
-    // scanning. Returns null if the tile hasn't synced. `tileImageCache` is a
-    // page-realm `Map`; ImageBitmap values cross the sandbox boundary by
-    // reference the same way `map` itself does.
-    function gppGetTileBitmap(tileX, tileY) {
-        const bitmap = gppEvalPageExpr(
-            '(function(){' +
-            'if (typeof tileImageCache === "undefined") return null;' +
-            'var entry = tileImageCache.get("' + tileX + ',' + tileY + '");' +
-            'return (entry && entry.colorBitmap) ? entry.colorBitmap : null;' +
-            '})()'
-        );
-        return bitmap || null;
+    // A scan may yield between tiles while the user switches paint targets.
+    // Capture the selected layer once. Missing event tiles have unknown contents.
+    function gppReadScanEventId() {
+        return gppEvalPageExpr('getSelectedEventId()') || 0;
     }
 
-    // Same cache entry's `userBitmap`: the painter of every pixel, encoded
-    // as userId = (r << 16) | (g << 8) | b in a bitmap laid out exactly like
-    // colorBitmap (see regions-highscore.js, which reads the same field).
-    // null while the tile is unsynced or mid-merge (the site briefly nulls
-    // it while swapping bitmaps) — callers fall back to fetching the tile.
-    function gppGetTileUserBitmap(tileX, tileY) {
-        const bitmap = gppEvalPageExpr(
-            '(function(){' +
-            'if (typeof tileImageCache === "undefined") return null;' +
-            'var entry = tileImageCache.get("' + tileX + ',' + tileY + '");' +
-            'return (entry && entry.userBitmap) ? entry.userBitmap : null;' +
-            '})()'
-        );
-        return bitmap || null;
+    function gppReadScanTileCache(eventId) {
+        if (!eventId) return gppEvalPageExpr('tileImageCache');
+        if (!Number.isSafeInteger(eventId) || eventId <= 0) return null;
+        return gppEvalPageExpr('eventLayers.get(' + eventId + ')?.cache');
+    }
+
+    // The World and event tile APIs share a response format but require
+    // different endpoints. A zero timestamp requests the full tile.
+    async function gppFetchLayerTileInfo(tileX, tileY, eventId) {
+        const endpoint = eventId ? '/GetPixelsCachedEvent' : '/GetPixelsCached';
+        const body = eventId
+            ? { EventId: eventId, Tiles: [{ X: tileX, Y: tileY, Timestamp: 0 }] }
+            : { Tiles: [{ x: tileX, y: tileY, timestamp: 0 }] };
+        const response = await fetch('https://geopixels.net' + endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        if (!response.ok) throw new Error('Tile request failed (' + response.status + ').');
+        const data = await response.json();
+        return data && data.Tiles ? data.Tiles['tile_' + tileX + '_' + tileY] : null;
     }
 
     // Returns the native guild menu's `userGuildData` object (or null),

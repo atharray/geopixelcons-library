@@ -1,4 +1,4 @@
-/* GeoPixelcons Library v2.19.1 - readable release bundle */
+/* GeoPixelcons Library v2.20.0 - readable release bundle */
 /* The legacy program is intentionally evaluated only when the shell calls boot(). */
 var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const LIBRARY_VERSION = '2.20.0'; // x-release-please-version
@@ -14,7 +14,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 (function () {
     'use strict';
 
-    const VERSION = '2.20.0';
+    const VERSION = '2.20.1';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1577,6 +1577,17 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.20.1',
+            date: '2026-12-01',
+            items: [
+                { type: 'fixed', text: 'Paint Menu Controls and the Ghost++ palette follow the active desktop or mobile paint panel when the screen is resized.' },
+                { type: 'fixed', text: 'Start in Shift Lock keeps both random-art buttons working after switching tabs.' },
+                { type: 'fixed', text: 'Region Screenshot and Regions Highscore use the selected paint layer. Automatic screenshots use the layer where the paint was submitted.' },
+                { type: 'fixed', text: 'Theme Editor uses the selected map style correctly during the Christmas event.' },
+                { type: 'fixed', text: 'Canvas Toggle and Blocked Users handle event layers. Ghost++ scans and contributor counts use the chosen paint target.' },
+            ]
+        },
         {
             version: '2.20.0',
             date: '2026-10-13',
@@ -4189,35 +4200,33 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         return Array.isArray(raw) ? raw : [];
     }
 
-    // Direct bitmap access into the live map's tile cache for progress/error
-    // scanning. Returns null if the tile hasn't synced. `tileImageCache` is a
-    // page-realm `Map`; ImageBitmap values cross the sandbox boundary by
-    // reference the same way `map` itself does.
-    function gppGetTileBitmap(tileX, tileY) {
-        const bitmap = gppEvalPageExpr(
-            '(function(){' +
-            'if (typeof tileImageCache === "undefined") return null;' +
-            'var entry = tileImageCache.get("' + tileX + ',' + tileY + '");' +
-            'return (entry && entry.colorBitmap) ? entry.colorBitmap : null;' +
-            '})()'
-        );
-        return bitmap || null;
+    // A scan may yield between tiles while the user switches paint targets.
+    // Capture the selected layer once. Missing event tiles have unknown contents.
+    function gppReadScanEventId() {
+        return gppEvalPageExpr('getSelectedEventId()') || 0;
     }
 
-    // Same cache entry's `userBitmap`: the painter of every pixel, encoded
-    // as userId = (r << 16) | (g << 8) | b in a bitmap laid out exactly like
-    // colorBitmap (see regions-highscore.js, which reads the same field).
-    // null while the tile is unsynced or mid-merge (the site briefly nulls
-    // it while swapping bitmaps) — callers fall back to fetching the tile.
-    function gppGetTileUserBitmap(tileX, tileY) {
-        const bitmap = gppEvalPageExpr(
-            '(function(){' +
-            'if (typeof tileImageCache === "undefined") return null;' +
-            'var entry = tileImageCache.get("' + tileX + ',' + tileY + '");' +
-            'return (entry && entry.userBitmap) ? entry.userBitmap : null;' +
-            '})()'
-        );
-        return bitmap || null;
+    function gppReadScanTileCache(eventId) {
+        if (!eventId) return gppEvalPageExpr('tileImageCache');
+        if (!Number.isSafeInteger(eventId) || eventId <= 0) return null;
+        return gppEvalPageExpr('eventLayers.get(' + eventId + ')?.cache');
+    }
+
+    // The World and event tile APIs share a response format but require
+    // different endpoints. A zero timestamp requests the full tile.
+    async function gppFetchLayerTileInfo(tileX, tileY, eventId) {
+        const endpoint = eventId ? '/GetPixelsCachedEvent' : '/GetPixelsCached';
+        const body = eventId
+            ? { EventId: eventId, Tiles: [{ X: tileX, Y: tileY, Timestamp: 0 }] }
+            : { Tiles: [{ x: tileX, y: tileY, timestamp: 0 }] };
+        const response = await fetch('https://geopixels.net' + endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        if (!response.ok) throw new Error('Tile request failed (' + response.status + ').');
+        const data = await response.json();
+        return data && data.Tiles ? data.Tiles['tile_' + tileX + '_' + tileY] : null;
     }
 
     // Returns the native guild menu's `userGuildData` object (or null),
@@ -10052,7 +10061,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     //
     // ── scanSummary shape (documented contract for other Ghost++ files) ──
     //   template.scanSummary = {
-    //     scannedAt: <ISO string>,
+    //     scannedAt: <ISO string>, eventId: <paint target, 0 = World>,
     //     total:   <int>,   // every opaque cell in the template, regardless of mask
     //     correct: <int>,   // ...and matched the map exactly
     //     wrong:   <int>,   // ...and the map has a different colour there
@@ -10256,6 +10265,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const bounds = core.computeGridBounds(template.position, template.width, template.height);
         if (!bounds) throw new Error('Template has no position.');
 
+        const eventId = gppReadScanEventId();
+        const tileCache = gppReadScanTileCache(eventId);
         const paletteLookup = new Map();
         template.palette.forEach((packed, index) => paletteLookup.set(packed, index));
 
@@ -10294,7 +10305,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 const regionHeight = yMax - yMin + 1;
                 const localXStart = xMin - bounds.left;
 
-                const sourceBitmap = gppGetTileBitmap(tileX, tileY); // null => tile not synced yet
+                const sourceBitmap = tileCache?.get(tileX + ',' + tileY)?.colorBitmap; // null => tile not synced yet
                 let croppedBitmap = null;
                 if (sourceBitmap) {
                     try {
@@ -10359,7 +10370,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             unknown += agg.unknown;
         }
 
-        template.scanSummary = { scannedAt: new Date().toISOString(), total, correct, wrong, missing, unknown, perColour, states };
+        template.scanSummary = { scannedAt: new Date().toISOString(), eventId, total, correct, wrong, missing, unknown, perColour, states };
         return template.scanSummary;
     }
 
@@ -11327,7 +11338,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     //   wrong[user]   = cells the user painted in a different colour
     // A tile that has left the cache since the scan (Improved Map
     // Rendering's cache budget can evict) is fetched back from
-    // /GetPixelsCached, one tile per request like Regions Highscore does;
+    // the layer recorded by the scan, one tile per request;
     // a tile that still can't be read leaves its cells "unattributed",
     // which the summary reports rather than silently dropping.
     //
@@ -11402,9 +11413,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         });
     }
 
-    async function gppContribBitmapFromDeltas(deltas, tileX, tileY, tileSize) {
+    async function gppContribBitmapFromDeltas(deltas, tileX, tileY, tileSize, base) {
         const canvas = new OffscreenCanvas(tileSize, tileSize);
         const ctx = canvas.getContext('2d');
+        if (base) ctx.drawImage(base, 0, 0);
         for (const delta of deltas) {
             const gridX = delta[0], gridY = delta[1], userId = delta[3];
             ctx.fillStyle = 'rgb(' + ((userId >> 16) & 255) + ',' + ((userId >> 8) & 255) + ',' + (userId & 255) + ')';
@@ -11415,19 +11427,18 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 
     // Fallback for a tile the site no longer holds: the same request the
     // site's own sync makes for a full tile (timestamp 0 => full WebP).
-    async function gppContribFetchTileUserBitmap(tileX, tileY, tileSize) {
-        const response = await fetch('https://geopixels.net/GetPixelsCached', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ Tiles: [{ x: tileX, y: tileY, timestamp: 0 }] }),
-        });
-        if (!response.ok) throw new Error('Tile request failed (' + response.status + ').');
-        const data = await response.json();
-        const info = data && data.Tiles ? data.Tiles['tile_' + tileX + '_' + tileY] : null;
+    async function gppContribFetchTileUserBitmap(tileX, tileY, tileSize, eventId) {
+        const info = await gppFetchLayerTileInfo(tileX, tileY, eventId);
         if (!info) return null;
-        if (info.Type === 'full' && info.UserWebP) return gppContribDecodeWebP(info.UserWebP);
-        if (Array.isArray(info.Pixels) && info.Pixels.length) return gppContribBitmapFromDeltas(info.Pixels, tileX, tileY, tileSize);
-        return null;
+        const base = info.Type === 'full' && info.UserWebP ? await gppContribDecodeWebP(info.UserWebP) : null;
+        // A full/empty response carries its later edits newest-first.
+        const deltas = Array.isArray(info.Deltas) ? info.Deltas.slice().reverse() : info.Pixels;
+        if (!deltas?.length) return base;
+        try {
+            return await gppContribBitmapFromDeltas(deltas, tileX, tileY, tileSize, base);
+        } finally {
+            if (base) base.close();
+        }
     }
 
     // Walks the same tile rectangles the scan walked, reading the owner
@@ -11441,7 +11452,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const tileSize = grid.tileSize;
         const bounds = core.computeGridBounds(template.position, template.width, template.height);
         if (!bounds) throw new Error('Template has no position.');
-        const states = template.scanSummary.states;
+        const { states, eventId = 0 } = template.scanSummary;
+        const tileCache = gppReadScanTileCache(eventId);
         const indices = template.indices;
         const empty = core.emptyValue(template.indexType);
         const width = template.width;
@@ -11485,11 +11497,11 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             if (!wanted) continue;
 
             onProgress('Reading tile ' + (t + 1) + ' of ' + tiles.length + '…');
-            let userBitmap = gppGetTileUserBitmap(tileX, tileY);
+            let userBitmap = tileCache?.get(tileX + ',' + tileY)?.userBitmap;
             let fetched = null;
             if (!userBitmap) {
                 onProgress('Fetching tile ' + (t + 1) + ' of ' + tiles.length + ' from the server…');
-                try { fetched = await gppContribFetchTileUserBitmap(tileX, tileY, tileSize); } catch (_) { fetched = null; }
+                try { fetched = await gppContribFetchTileUserBitmap(tileX, tileY, tileSize, eventId); } catch (_) { fetched = null; }
                 userBitmap = fetched;
             }
             if (run.cancelled) { if (fetched) fetched.close(); return null; }
@@ -17361,7 +17373,7 @@ window.changeColor=function(color){
         // Keep the original width behavior but add positioning control
         bottomControls.style.position = 'fixed';
         bottomControls.style.bottom = '1rem';
-        bottomControls.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
+        bottomControls.style.transition = 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
         // Remove any width override to preserve original responsive behavior
         bottomControls.style.width = '';
         bottomControls.style.maxWidth = '';
@@ -17676,9 +17688,7 @@ window.changeColor=function(color){
         const controlsRow = innerWrapper
             ? innerWrapper.querySelector(':scope > .w-full.flex')
             : null;
-        const colorsDiv = innerWrapper
-            ? innerWrapper.querySelector(':scope > .control-container-colors')
-            : null;
+        const colorsDiv = bottomControls.querySelector('.control-container-colors');
         // Painting Menu Overhaul can replace the live native nodes inside this
         // feature's scale-content layer. Resolve their current shared parent
         // inside updateState instead of retaining the old direct-wrapper
@@ -17697,7 +17707,10 @@ window.changeColor=function(color){
         // scaled height back to the native wrapper.
         let paintMenuScale = null;
         function createPaintMenuControlsScale() {
-            const root = innerWrapper;
+            const mobilePanel = bottomControls.querySelector(':scope > #mobilePanel');
+            const desktopLayout = mobilePanel && window.matchMedia('(min-width: 768px)');
+            const currentPanel = () => desktopLayout && !desktopLayout.matches ? mobilePanel : innerWrapper;
+            let root = currentPanel();
             if (!root) return null;
 
             const MIN = 75;
@@ -17876,6 +17889,7 @@ window.changeColor=function(color){
                 if (state.widthLock) return;
                 const style = getComputedStyle(root);
                 const rectWidth = root.getBoundingClientRect().width;
+                if (rectWidth <= 0) return;
                 const horizontalChrome = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
                     .reduce((total, property) => total + (parseFloat(style[property]) || 0), 0);
                 const contentWidth = style.boxSizing === 'border-box'
@@ -18042,24 +18056,45 @@ window.changeColor=function(color){
             };
             const mount = () => {
                 ensureStyle();
-                root.classList.add('gpc-pmc-scale-root');
                 state.percent = read();
                 ensureTab();
-                restoreContent();
-                const content = ensureContent();
                 const rootObserver = new MutationObserver(() => {
                     restoreContent();
                     requestLayout();
                 });
-                rootObserver.observe(root, { childList: true });
                 const contentObserver = new MutationObserver(requestLayout);
-                contentObserver.observe(content, { childList: true, subtree: true });
+                const sizeObserver = new ResizeObserver(requestLayout);
+                const attachPanel = () => {
+                    root.classList.add('gpc-pmc-scale-root');
+                    restoreContent();
+                    rootObserver.observe(root, { childList: true });
+                    contentObserver.observe(state.content, { childList: true, subtree: true });
+                    sizeObserver.observe(state.content);
+                    apply(state.percent);
+                };
+                attachPanel();
+                desktopLayout?.addEventListener('change', () => {
+                    const next = currentPanel();
+                    if (next === root) return;
+                    rootObserver.disconnect();
+                    contentObserver.disconnect();
+                    sizeObserver.disconnect();
+                    releaseNativeWidth();
+                    root.style.height = '';
+                    root.style.removeProperty('--gpc-pmc-ui-scale');
+                    delete root.dataset.gpcPmcUiScale;
+                    root.classList.remove('gpc-pmc-scale-root');
+                    state.content.replaceWith(...state.content.children);
+                    state.content = null;
+                    root = next;
+                    attachPanel();
+                    updateState();
+                });
                 topBar.addEventListener('click', requestLayout);
                 window.addEventListener('resize', requestViewportReflow, { passive: true });
                 if (window.visualViewport) {
                     window.visualViewport.addEventListener('resize', requestViewportReflow, { passive: true });
                 }
-                apply(state.percent);
             };
             return Object.freeze({ get tab() { return tab; }, mount, requestLayout, apply, getRoot: () => root, getContent: () => ensureContent() });
         }
@@ -18159,7 +18194,7 @@ window.changeColor=function(color){
             if (!isDragging) return;
             isDragging = false;
             dragBar.style.cursor = 'grab';
-            bottomControls.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
+            bottomControls.style.transition = 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
             localStorage.setItem(DRAG_STORAGE_KEY, String(dragOffsetX));
         }
 
@@ -21058,51 +21093,43 @@ patch();
     // ============================================================
     if (_settings.startShiftLock) {
         try {
-            const _pw = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
-
-            // `shiftDown` is a closure variable inside the site's script — NOT a
-            // window property (window.shiftDown is always undefined). We cannot read
-            // or write it directly. Instead we must go through toggleShiftDown() to
-            // actually flip it. We wrap toggleShiftDown first so we can track the
-            // current lock state ourselves, then use that in the FindRandomArt patch.
-            let _lockOn = false;
-
-            if (typeof _pw.toggleShiftDown === 'function') {
-                const _origToggle = _pw.toggleShiftDown;
-                _pw.toggleShiftDown = function () {
-                    _lockOn = !_lockOn;
-                    dbgPush('toggleShiftDown: _lockOn \u2192 ' + _lockOn);
-                    return _origToggle.apply(this, arguments);
+            // GeoPixels keeps shiftDown in the page's lexical scope. Its
+            // keybind handlers can reset it without calling toggleShiftDown.
+            function installShiftLock() {
+                if (typeof shiftDown === 'undefined' || typeof window.toggleShiftDown !== 'function') return;
+                let buttonLock = false;
+                const toggle = window.toggleShiftDown;
+                window.toggleShiftDown = function (...args) {
+                    const result = toggle.apply(this, args);
+                    buttonLock = shiftDown;
+                    return result;
                 };
-            }
+                if (!shiftDown) window.toggleShiftDown();
+                const clearReleasedLock = () => {
+                    if (!shiftDown) buttonLock = false;
+                };
+                window.addEventListener('keyup', clearReleasedLock);
+                window.addEventListener('blur', clearReleasedLock);
+                document.addEventListener('visibilitychange', clearReleasedLock);
 
-            // Enable lock on startup (goes through our wrapper, so _lockOn = true).
-            if (typeof _pw.toggleShiftDown === 'function') {
-                _pw.toggleShiftDown();
-                console.log('[GeoPixelcons++] \u2705 Shift Lock enabled on startup');
-                dbgPush('startShiftLock: enabled on startup, _lockOn=' + _lockOn);
-            }
-
-            // Patch FindRandomArt: temporarily call toggleShiftDown() to flip the
-            // closure shiftDown to false before the call, then restore it after.
-            if (typeof _pw.FindRandomArt === 'function') {
-                const _origFRA = _pw.FindRandomArt;
-                _pw.FindRandomArt = async function () {
-                    const _wasLocked = _lockOn;
-                    if (_wasLocked && typeof _pw.toggleShiftDown === 'function') {
-                        _pw.toggleShiftDown(); // _lockOn=false, closure shiftDown=false
-                    }
+                const find = window.FindRandomArt;
+                if (typeof find !== 'function') return;
+                window.FindRandomArt = function (...args) {
+                    if (!buttonLock || !shiftDown) return find.apply(this, args);
+                    // The native function chooses its destination synchronously.
+                    // Leave the button and pending requests alone while it runs.
+                    shiftDown = false;
                     try {
-                        return await _origFRA.apply(this, arguments);
+                        return find.apply(this, args);
                     } finally {
-                        if (_wasLocked && typeof _pw.toggleShiftDown === 'function') {
-                            _pw.toggleShiftDown(); // _lockOn=true, closure shiftDown=true
-                        }
+                        shiftDown = true;
                     }
                 };
-                dbgPush('startShiftLock: FindRandomArt patched');
             }
-
+            const script = document.createElement('script');
+            script.textContent = '(' + installShiftLock.toString() + ')();';
+            (document.head || document.documentElement).appendChild(script);
+            script.remove();
             _featureStatus.startShiftLock = 'ok';
         } catch (err) {
             _featureStatus.startShiftLock = 'error';
@@ -21110,6 +21137,7 @@ patch();
             console.error('[GeoPixelcons++] \u274C Start in Shift Lock failed:', err);
         }
     }
+
 
 
     // ============================================================
@@ -28774,6 +28802,8 @@ patch();
 
     // ==================== PIXEL COMPUTATION ====================
     async function computeRegionPixels(bounds, updateProgress) {
+        const eventId = gppReadScanEventId();
+        const cache = gppReadScanTileCache(eventId);
         const userCounts = new Map();
         const { minX, maxX, minY, maxY } = bounds;
 
@@ -28812,7 +28842,7 @@ patch();
 
             // Try to get from cache first
             let userBitmap = null;
-            const cached = tileImageCache.get(tileKey);
+            const cached = cache?.get(tileKey);
             console.log(`[Regions Highscore] Cache lookup for ${tileKey}:`, cached ? 'FOUND' : 'NOT FOUND');
             if (cached) {
                 console.log(`[Regions Highscore] Cache entry keys:`, Object.keys(cached));
@@ -28828,13 +28858,9 @@ patch();
                     updateProgress(`Fetching tile ${tileKey}...`);
                 }
                 try {
-                    const tileData = await fetchTileData(tileX, tileY);
-                    console.log(`[Regions Highscore] API response for ${tileKey}:`, tileData);
-                    if (tileData && tileData.userBitmap) {
-                        userBitmap = tileData.userBitmap;
-                        console.log(`[Regions Highscore] Fetched userBitmap, size: ${userBitmap.width}x${userBitmap.height}`);
-                    }
+                    userBitmap = await gppContribFetchTileUserBitmap(tileX, tileY, TILE_SIZE, eventId);
                 } catch (err) {
+                    if (eventId) throw err;
                     console.warn(`[Regions Highscore] Failed to fetch tile ${tileKey}:`, err);
                     continue;
                 }
@@ -28913,6 +28939,7 @@ patch();
                 0, 0, regionWidth, regionHeight
             );
 
+            if (userBitmap !== cached?.userBitmap) userBitmap.close();
             const imageData = tempCtx.getImageData(0, 0, regionWidth, regionHeight);
             const data = imageData.data;
 
@@ -28961,78 +28988,6 @@ patch();
         console.log(`[Regions Highscore] Unique users: ${userCounts.size}`);
 
         return userCounts;
-    }
-
-    async function fetchTileData(tileX, tileY) {
-        const response = await fetch('https://geopixels.net/GetPixelsCached', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                Tiles: [{ x: tileX, y: tileY, timestamp: 0 }],
-            }),
-        });
-
-        if (!response.ok) {
-            throw new Error(`API returned ${response.status}`);
-        }
-
-        const data = await response.json();
-        const tileKey = `tile_${tileX}_${tileY}`;
-        const tileInfo = data.Tiles[tileKey];
-
-        console.log(`[Regions Highscore] API tile key: ${tileKey}`);
-        console.log(`[Regions Highscore] Available tiles in response:`, Object.keys(data.Tiles));
-        console.log(`[Regions Highscore] Tile info:`, tileInfo);
-
-        if (!tileInfo) return null;
-
-        // Handle full tile with WebP images
-        if (tileInfo.Type === 'full' && tileInfo.UserWebP) {
-            const userBitmap = await decodeWebPToBitmap(tileInfo.UserWebP);
-            return { userBitmap };
-        }
-
-        // Handle delta (partial update) - we need to process deltas
-        if (tileInfo.Pixels && tileInfo.Pixels.length > 0) {
-            // Create bitmap from deltas
-            const userBitmap = await createBitmapFromDeltas(tileInfo.Pixels, tileX, tileY);
-            return { userBitmap };
-        }
-
-        return null;
-    }
-
-    async function decodeWebPToBitmap(base64Data) {
-        return new Promise((resolve, reject) => {
-            const img = new Image();
-            img.onload = () => {
-                createImageBitmap(img).then(resolve).catch(reject);
-            };
-            img.onerror = reject;
-            img.src = `data:image/webp;base64,${base64Data}`;
-        });
-    }
-
-    async function createBitmapFromDeltas(deltas, tileX, tileY) {
-        const canvas = new OffscreenCanvas(TILE_SIZE, TILE_SIZE);
-        const ctx = canvas.getContext('2d');
-
-        for (const delta of deltas) {
-            const [gridX, gridY, color, userId] = delta;
-            // Y is NOT inverted - use direct coordinates
-            const localX = gridX - tileX;
-            const localY = gridY - tileY;
-
-            // Encode userId as RGB
-            const r = (userId >> 16) & 0xff;
-            const g = (userId >> 8) & 0xff;
-            const b = userId & 0xff;
-
-            ctx.fillStyle = `rgb(${r},${g},${b})`;
-            ctx.fillRect(localX, localY, 1, 1);
-        }
-
-        return createImageBitmap(canvas);
     }
 
     // ==================== LEADERBOARD ====================
@@ -30377,7 +30332,8 @@ patch();
     }
 
     // ==================== SCREENSHOT RENDERING ====================
-    async function renderRegionToCanvas(bounds, updateProgress) {
+    async function renderRegionToCanvas(bounds, updateProgress, eventId = gppReadScanEventId(), useCache = true) {
+        const cache = useCache ? gppReadScanTileCache(eventId) : null;
         const { minX, maxX, minY, maxY } = bounds;
         const outWidth  = maxX - minX + 1;
         const outHeight = maxY - minY + 1;
@@ -30406,6 +30362,21 @@ patch();
 
         let processed = 0;
         for (const [tileX, tileY] of neededTiles) {
+            const owned = [];
+            try {
+                await drawTile(tileX, tileY, owned);
+            } finally {
+                for (const bitmap of owned) bitmap.close();
+            }
+        }
+
+        async function drawTile(tileX, tileY, owned) {
+            async function fetchTile() {
+                const tile = await fetchTileColorBitmap(tileX, tileY, eventId);
+                if (tile.colorBitmap) owned.push(tile.colorBitmap);
+                if (tile.userBitmap) owned.push(tile.userBitmap);
+                return tile;
+            }
             processed++;
             const tileKey = `${tileX},${tileY}`;
             updateProgress && updateProgress(`Processing tile ${processed}/${neededTiles.length}…`);
@@ -30418,7 +30389,7 @@ patch();
             let userBitmap = null;
             let deltas = null;
 
-            const cached = tileImageCache.get(tileKey);
+            const cached = cache?.get(tileKey);
             if (cached) {
                 colorBitmap = cached.colorBitmap || null;
                 userBitmap = cached.userBitmap || null;
@@ -30429,13 +30400,14 @@ patch();
             if (!colorBitmap) {
                 updateProgress && updateProgress(`Fetching tile ${tileKey} from server…`);
                 try {
-                    const fetched = await fetchTileColorBitmap(tileX, tileY);
+                    const fetched = await fetchTile();
                     colorBitmap = fetched.colorBitmap;
                     userBitmap = fetched.userBitmap;
-                    deltas = fetched.deltas;
+                    deltas = null;
                 } catch (err) {
+                    if (eventId) throw err;
                     console.warn(`[Region Screenshot] Could not load tile ${tileKey}:`, err);
-                    continue;
+                    return;
                 }
             }
 
@@ -30444,18 +30416,18 @@ patch();
             // actually needs it.
             if (colorBitmap && (blockedOpacities.size > 0 || janitorView) && !userBitmap) {
                 try {
-                    const fetched = await fetchTileColorBitmap(tileX, tileY);
+                    const fetched = await fetchTile();
                     if (fetched.userBitmap) {
                         colorBitmap = fetched.colorBitmap || colorBitmap;
                         userBitmap = fetched.userBitmap;
-                        deltas = fetched.deltas || deltas;
+                        deltas = null;
                     }
                 } catch (err) {
                     console.warn(`[Region Screenshot] Could not load ownership data for tile ${tileKey}:`, err);
                 }
             }
 
-            if (!colorBitmap) continue;
+            if (!colorBitmap) return;
 
             // ---- Compute overlapping region in tile local coords ----
             const tileMinX = Math.max(minX, tileX);
@@ -30465,7 +30437,7 @@ patch();
 
             const regionW = tileMaxX - tileMinX + 1;
             const regionH = tileMaxY - tileMinY + 1;
-            if (regionW <= 0 || regionH <= 0) continue;
+            if (regionW <= 0 || regionH <= 0) return;
 
             const localStartX = tileMinX - tileX;
             const localStartY = tileMinY - tileY;
@@ -30556,38 +30528,30 @@ patch();
     }
 
     // ---- API tile fetch (fallback when not cached) ----
-    async function fetchTileColorBitmap(tileX, tileY) {
-        const response = await fetch('https://geopixels.net/GetPixelsCached', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ Tiles: [{ x: tileX, y: tileY, timestamp: 0 }] }),
-        });
+    async function fetchTileColorBitmap(tileX, tileY, eventId) {
+        const tileInfo = await gppFetchLayerTileInfo(tileX, tileY, eventId);
+        if (!tileInfo) return { colorBitmap: null, userBitmap: null };
 
-        if (!response.ok) throw new Error(`API returned ${response.status}`);
-
-        const data = await response.json();
-        const tileKey = `tile_${tileX}_${tileY}`;
-        const tileInfo = data.Tiles && data.Tiles[tileKey];
-
-        if (!tileInfo) return { colorBitmap: null, userBitmap: null, deltas: null };
-
-        // Full tile with WebP
-        if (tileInfo.Type === 'full' && tileInfo.ColorWebP) {
-            const colorBitmap = await decodeWebP(tileInfo.ColorWebP);
-            const userBitmap = tileInfo.UserWebP ? await decodeWebP(tileInfo.UserWebP) : null;
-            // Process any bundled deltas
-            const deltas = buildDeltasFromRaw(tileInfo.Deltas || []);
-            return { colorBitmap, userBitmap, deltas };
+        // Full/empty responses carry newest-first edits. Delta responses carry
+        // chronological edits. Reconstruct the same pair of bitmaps as the site.
+        const deltas = tileInfo.Type === 'delta' ? tileInfo.Pixels : tileInfo.Deltas?.slice().reverse();
+        async function readChannel(webp, applyDeltas) {
+            const base = webp ? await decodeWebP(webp) : null;
+            if (!deltas?.length) return base;
+            try {
+                return await applyDeltas(deltas, tileX, tileY, base);
+            } finally {
+                base?.close();
+            }
         }
-
-        // Delta-only tile — build a small bitmap from the delta array
-        if (tileInfo.Pixels && tileInfo.Pixels.length > 0) {
-            const colorBitmap = await buildColorBitmapFromDeltas(tileInfo.Pixels, tileX, tileY);
-            const userBitmap = await buildUserBitmapFromDeltas(tileInfo.Pixels, tileX, tileY);
-            return { colorBitmap, userBitmap, deltas: null };
+        const colorBitmap = await readChannel(tileInfo.ColorWebP, buildColorBitmapFromDeltas);
+        try {
+            const userBitmap = await readChannel(tileInfo.UserWebP, buildUserBitmapFromDeltas);
+            return { colorBitmap, userBitmap };
+        } catch (err) {
+            colorBitmap?.close();
+            throw err;
         }
-
-        return { colorBitmap: null, userBitmap: null, deltas: null };
     }
 
     async function decodeWebP(base64Data) {
@@ -30599,29 +30563,15 @@ patch();
         });
     }
 
-    function buildDeltasFromRaw(rawDeltas) {
-        return rawDeltas.map(p => {
-            const [gridX, gridY, color, userId] = p;
-            if (color === -1) return { gridX, gridY, color: null, userId: null };
-            const r = (color >> 16) & 0xff;
-            const g = (color >> 8) & 0xff;
-            const b = color & 0xff;
-            return {
-                gridX,
-                gridY,
-                color: `rgb(${r},${g},${b})`,
-                userId: userId !== undefined && userId !== null && Number.isInteger(Number(userId))
-                    ? Number(userId)
-                    : null,
-            };
-        });
-    }
-
-    async function buildColorBitmapFromDeltas(rawDeltas, tileX, tileY) {
+    async function buildColorBitmapFromDeltas(rawDeltas, tileX, tileY, base) {
         const canvas = new OffscreenCanvas(TILE_SIZE, TILE_SIZE);
         const ctx = canvas.getContext('2d');
+        if (base) ctx.drawImage(base, 0, 0);
         for (const [gridX, gridY, color] of rawDeltas) {
-            if (color === -1) continue;
+            if (color === -1 || color == null) {
+                ctx.clearRect(gridX - tileX, gridY - tileY, 1, 1);
+                continue;
+            }
             const r = (color >> 16) & 0xff;
             const g = (color >> 8) & 0xff;
             const b = color & 0xff;
@@ -30631,11 +30581,13 @@ patch();
         return createImageBitmap(canvas);
     }
 
-    async function buildUserBitmapFromDeltas(rawDeltas, tileX, tileY) {
+    async function buildUserBitmapFromDeltas(rawDeltas, tileX, tileY, base) {
         const canvas = new OffscreenCanvas(TILE_SIZE, TILE_SIZE);
         const ctx = canvas.getContext('2d');
-        for (const [gridX, gridY, color, userId] of rawDeltas) {
-            if (color === -1 || userId === undefined || userId === null ||
+        if (base) ctx.drawImage(base, 0, 0);
+        for (const [gridX, gridY, , userId] of rawDeltas) {
+            // The site records the eraser as the latest owner too.
+            if (userId === undefined || userId === null ||
                 !Number.isInteger(Number(userId))) continue;
             const r = (Number(userId) >> 16) & 0xff;
             const g = (Number(userId) >> 8) & 0xff;
@@ -31252,12 +31204,13 @@ patch();
         }
     }
 
-    async function silentDownload(bounds) {
+    async function silentDownload(bounds, eventId) {
         const width = bounds.maxX - bounds.minX + 1;
         const height = bounds.maxY - bounds.minY + 1;
         if (width < 2 || height < 2 || width * height > MAX_REGION_PIXELS) return;
         try {
-            const canvas = await renderRegionToCanvas(bounds, () => {});
+            // An event commit can finish before its display cache catches up.
+            const canvas = await renderRegionToCanvas(bounds, null, eventId, !eventId);
             const backgroundPref = loadBackgroundPreference();
             const exportCanvas = composeCanvasWithBackground(canvas, backgroundPref.mode, backgroundPref.color);
             // isUserGesture=false -- triggered by a paint event, not a
@@ -34579,11 +34532,11 @@ applyLockState();
     //  (generateUserViewBitmap in js/index.js), so per-pixel attribution is
     //  fully available client-side with no extra requests.
     //
-    //  Where we hook: pixelTileLayer.setTile(tileKey, source, corners) is the
+    //  Where we hook: each visible PixelTileLayer.setTile(tileKey, source, corners) is the
     //  single choke point through which EVERY tile texture reaches the GPU --
     //  normal renders, the site's user-ownership view, and hole re-application
     //  after an erase all funnel through it (js/pixel-tile-layer.js). Patching
-    //  that one instance method catches every path without touching the site's
+    //  each instance catches every path without touching the site's
     //  render loop, and -- critically -- we never write back into
     //  tileImageCache, so colorBitmap/userBitmap stay pristine ground truth for
     //  Ghost++ scanning and the native pixel inspector.
@@ -34704,11 +34657,12 @@ window.${BRIDGE_FLAG} = true;
 // rebuild exactly like a tile with nobody blocked.
 var state = { users: new Map(), patched: false, lastInspected: null };
 
-// tileKey -> { bmp, ids:Set }  keyed on the userBitmap OBJECT, never the tile
-// key: index.js rebuilds cache entries with {...currentEntry, colorBitmap},
-// which would carry a stale index forward. Identity comparison survives that.
-var idIndex = new Map();
-var ownerDataIndex = new Map();
+// The site replaces ownership bitmaps on sync and destroys hidden event
+// layers. Weak keys keep equal tile coordinates on different layers separate
+// and release decoded data along with the bitmap that supplied it.
+var idIndex = new WeakMap();
+var ownerDataIndex = new WeakMap();
+var patchedLayers = new WeakSet();
 
 // Shared scratch canvases. setTile() uploads synchronously via texImage2D
 // before returning, so a single pair can never be observed mid-reuse.
@@ -34746,17 +34700,17 @@ function userIdsIn(ub, w, h) {
     return ids;
 }
 
-function ownerDataFor(tileKey, ub) {
-    var cached = ownerDataIndex.get(tileKey);
-    if (cached && cached.bmp === ub) return cached;
+function ownerDataFor(ub) {
+    var cached = ownerDataIndex.get(ub);
+    if (cached) return cached;
     try {
         var w = ub.width | 0, h = ub.height | 0;
         if (!w || !h) return null;
         scratch(w, h);
         uCtx.drawImage(ub, 0, 0);
         var data = uCtx.getImageData(0, 0, w, h).data;
-        var next = { bmp: ub, width: w, height: h, data: data };
-        ownerDataIndex.set(tileKey, next);
+        var next = { width: w, height: h, data: data };
+        ownerDataIndex.set(ub, next);
         return next;
     } catch (e) { return null; }
 }
@@ -34765,7 +34719,13 @@ function blockedQueuedPixels() {
     var result = { count: 0, users: [], unavailable: 0 };
     if (state.users.size === 0) return result;
     if (typeof queuedPixels === 'undefined' || !queuedPixels || typeof queuedPixels.keys !== 'function') return result;
-    if (typeof tileImageCache === 'undefined' || !tileImageCache) return result;
+    var cache;
+    if (typeof getPaintTarget === 'function') {
+        var target = getPaintTarget();
+        cache = target && target.cache;
+    } else if (typeof tileImageCache !== 'undefined') {
+        cache = tileImageCache;
+    }
 
     var seenUsers = new Set();
     var keys = Array.from(queuedPixels.keys());
@@ -34783,13 +34743,13 @@ function blockedQueuedPixels() {
         var tileX = Math.floor(gridX / tileSize) * tileSize;
         var tileY = Math.floor(gridY / tileSize) * tileSize;
         var tileKey = tileX + ',' + tileY;
-        var entry = tileImageCache.get(tileKey);
+        var entry = cache && cache.get(tileKey);
         if (!entry || !entry.userBitmap) {
             result.unavailable++;
             continue;
         }
 
-        var owner = ownerDataFor(tileKey, entry.userBitmap);
+        var owner = ownerDataFor(entry.userBitmap);
         var localX = gridX - tileX;
         var localY = gridY - tileY;
         if (!owner || localX < 0 || localY < 0 || localX >= owner.width || localY >= owner.height) {
@@ -34811,28 +34771,26 @@ function blockedQueuedPixels() {
     return result;
 }
 
-function filterTile(tileKey, source) {
+function filterTile(cache, tileKey, source) {
     if (state.users.size === 0) return source;
-    if (typeof tileImageCache === 'undefined' || !tileImageCache) return source;
 
-    var entry = tileImageCache.get(tileKey);
+    var entry = cache.get(tileKey);
     if (!entry || !entry.userBitmap || !source) return source;
 
     var ub = entry.userBitmap;
     var w = source.width | 0, h = source.height | 0;
     if (!w || !h || ub.width !== w || ub.height !== h) return source;
 
-    var idx = idIndex.get(tileKey);
-    if (!idx || idx.bmp !== ub) {
-        var ids = userIdsIn(ub, w, h);
+    var ids = idIndex.get(ub);
+    if (!ids) {
+        ids = userIdsIn(ub, w, h);
         if (!ids) return source;
-        idx = { bmp: ub, ids: ids };
-        idIndex.set(tileKey, idx);
+        idIndex.set(ub, ids);
     }
 
     // Most tiles contain nobody faded -- skip the rebuild entirely.
     var hit = false;
-    state.users.forEach(function (_alpha, id) { if (idx.ids.has(id)) hit = true; });
+    state.users.forEach(function (_alpha, id) { if (ids.has(id)) hit = true; });
     if (!hit) return source;
 
     try {
@@ -34868,20 +34826,36 @@ function filterTile(tileKey, source) {
     }
 }
 
-function patchLayer() {
-    if (state.patched) return true;
-    if (typeof pixelTileLayer === 'undefined' || !pixelTileLayer) return false;
-    if (typeof pixelTileLayer.setTile !== 'function') return false;
-
-    var orig = pixelTileLayer.setTile;
-    pixelTileLayer.setTile = function (tileKey, source, corners) {
+function patchLayer(layer, cache) {
+    if (!layer || !cache || typeof layer.setTile !== 'function' || patchedLayers.has(layer)) return;
+    var orig = layer.setTile;
+    layer.setTile = function (tileKey, source, corners) {
         var use = source;
-        try { use = filterTile(tileKey, source); } catch (e) { use = source; }
+        try { use = filterTile(cache, tileKey, source); } catch (e) { use = source; }
         return orig.call(this, tileKey, use, corners);
     };
-    pixelTileLayer.setTile.__gpcBlockedUsersOriginal = orig;
-    state.patched = true;
-    return true;
+    layer.setTile.__gpcBlockedUsersOriginal = orig;
+    patchedLayers.add(layer);
+}
+
+function patchLayers() {
+    if (typeof eventLayers !== 'undefined') {
+        eventLayers.forEach(function (event) { patchLayer(event.layer, event.cache); });
+    }
+    if (typeof pixelTileLayer !== 'undefined' && typeof tileImageCache !== 'undefined') {
+        patchLayer(pixelTileLayer, tileImageCache);
+        state.patched = patchedLayers.has(pixelTileLayer);
+    }
+    return state.patched;
+}
+
+if (typeof reconcileEventLayers === 'function') {
+    var originalReconcile = reconcileEventLayers;
+    window.reconcileEventLayers = function () {
+        var result = originalReconcile.apply(this, arguments);
+        patchLayers();
+        return result;
+    };
 }
 
 // Re-render exactly the way the site re-renders itself after punching holes
@@ -34891,6 +34865,11 @@ function patchLayer() {
 // that the site closes as soon as the upload returns.
 function refresh() {
     try {
+        if (typeof eventLayers !== 'undefined') {
+            eventLayers.forEach(function (event) {
+                event.texState.forEach(function (s) { if (s) s.timestamp = -1; });
+            });
+        }
         if (typeof tileTextureState !== 'undefined' && tileTextureState) {
             tileTextureState.forEach(function (s) { if (s) s.timestamp = -1; });
         }
@@ -34944,7 +34923,7 @@ window.__gpcBlockedUsers = {
             next.set(id, a < 0 ? 0 : a);
         });
         state.users = next;
-        patchLayer();
+        patchLayers();
         refresh();
     },
     // Region Screenshot uses the same already-composed alpha values for its
@@ -34966,15 +34945,21 @@ window.__gpcBlockedUsers = {
     },
     lastInspected: function () { return state.lastInspected; },
     stats: function () {
-        return { patched: state.patched, faded: state.users.size, indexedTiles: idIndex.size };
+        var indexedTiles = 0;
+        function count(cache) {
+            cache.forEach(function (tile) { if (idIndex.has(tile.userBitmap)) indexedTiles++; });
+        }
+        if (typeof tileImageCache !== 'undefined' && tileImageCache) count(tileImageCache);
+        if (typeof eventLayers !== 'undefined') eventLayers.forEach(function (event) { count(event.cache); });
+        return { patched: state.patched, faded: state.users.size, indexedTiles: indexedTiles };
     }
 };
 
 // pixelTileLayer is built during map load, so it may not exist yet.
-if (!patchLayer()) {
+if (!patchLayers()) {
     var tries = 0;
     var timer = setInterval(function () {
-        if (patchLayer() || ++tries > 120) clearInterval(timer);
+        if (patchLayers() || ++tries > 120) clearInterval(timer);
     }, 250);
 }
 })();`;
@@ -35003,8 +34988,8 @@ if (!patchLayer()) {
 
     // ── pre-paint warning ───────────────────────────────────────
     // The native Paint button uses an inline onclick="placePixels()", so a
-    // normal bubble listener would run too late. Capture the click (and the
-    // native N shortcut) before the page handler, then call the real page
+    // normal bubble listener would run too late. Capture either paint button
+    // before the page handler, then call the real page
     // function only after the user confirms.
     const PAINT_WARNING_ID = 'gpp-blocked-paint-warning';
     let paintWarningOpen = false;
@@ -35071,25 +35056,12 @@ if (!patchLayer()) {
         cancel.focus();
     }
 
-    function isEditablePaintTarget(target) {
-        return !!(target && (
-            target.tagName === 'INPUT' ||
-            target.tagName === 'TEXTAREA' ||
-            target.isContentEditable
-        ));
-    }
-
     function guardPaintEvent(event) {
-        if (event.type === 'click') {
-            const target = event.target;
-            const button = target && typeof target.closest === 'function'
-                ? target.closest('#commitBtn')
-                : null;
-            if (!button || button.disabled) return;
-        } else {
-            if (event.repeat || event.key.toLowerCase() !== 'n' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-            if (isEditablePaintTarget(event.target)) return;
-        }
+        const target = event.target;
+        const button = target && typeof target.closest === 'function'
+            ? target.closest('#commitBtn, #commitBtnMobile')
+            : null;
+        if (!button || button.disabled) return;
 
         const bridge = _pw.__gpcBlockedUsers;
         if (!bridge || typeof bridge.getBlockedQueuedPixels !== 'function' || typeof bridge.commitPaint !== 'function') return;
@@ -35115,7 +35087,6 @@ if (!patchLayer()) {
         if (paintGuardInstalled) return;
         paintGuardInstalled = true;
         document.addEventListener('click', guardPaintEvent, true);
-        document.addEventListener('keydown', guardPaintEvent, true);
     }
 
     // ── name resolution ──────────────────────────────────────────
@@ -36156,13 +36127,31 @@ if (!patchLayer()) {
 if (window.${BRIDGE_FLAG}) return;
 window.${BRIDGE_FLAG} = true;
 
+var selectedOpacity = null;
+function applyOpacity(v) {
+    if (typeof pixelTileLayer !== 'undefined' && pixelTileLayer) pixelTileLayer.opacity = v;
+    if (typeof eventLayers !== 'undefined') {
+        eventLayers.forEach(function (event) { event.layer.opacity = v; });
+    }
+}
+
+// Hiding then showing an event creates a fresh PixelTileLayer at full opacity.
+if (typeof reconcileEventLayers === 'function') {
+    var originalReconcile = reconcileEventLayers;
+    window.reconcileEventLayers = function () {
+        var result = originalReconcile.apply(this, arguments);
+        if (selectedOpacity !== null) applyOpacity(selectedOpacity);
+        return result;
+    };
+}
+
 window.__gpcCanvasToggle = {
     set: function (value) {
         try {
-            if (typeof pixelTileLayer === 'undefined' || !pixelTileLayer) return false;
             var v = Number(value);
             if (!(v >= 0 && v <= 1)) return false;
-            pixelTileLayer.opacity = v;
+            selectedOpacity = v;
+            applyOpacity(v);
             if (typeof map !== 'undefined' && map && typeof map.triggerRepaint === 'function') {
                 map.triggerRepaint();
             }
@@ -36664,6 +36653,8 @@ window.__gpcCanvasToggle = {
     function restore(reason) {
         var m = getMap(), layer = getLayer(), cache = getCache();
         if (!m || !layer || !cache) return false;
+        // Hiding World in the layer picker frees its textures but retains the cache.
+        if (typeof isBaseLayerVisible === 'function' && !isBaseLayerVisible()) return false;
         if (cache.size === 0) return false;           // nothing in memory to bring back
         var threshold = getThreshold();
         var zoom = m.getZoom();
@@ -37614,7 +37605,11 @@ window.__gpcCanvasToggle = {
         return themes;
     }
     function teSaveThemes(themes) { localStorage.setItem(TE_STORAGE_KEY, JSON.stringify(themes)); }
-    function teGetActive() { return localStorage.getItem(TE_ACTIVE_KEY) || ''; }
+    function teGetActive() {
+        const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        if (page.resolveStyleId(page.readSavedStyleSlot()) !== 'custom') return '';
+        return localStorage.getItem(TE_ACTIVE_KEY) || '';
+    }
     function teSetActive(name) { localStorage.setItem(TE_ACTIVE_KEY, name); }
 
     // ─── Color Helpers ───────────────────────────────────────────────
@@ -37633,10 +37628,15 @@ window.__gpcCanvasToggle = {
 
     // ─── Base Style Templates ────────────────────────────────────────
     let lightStyleTemplate = null, darkStyleTemplate = null;
-    async function fetchStyle(endpoint) { let text = await fetch(TE_BASE_URL + endpoint).then(r => r.text()); text = text.replaceAll('http://localhost:5039', TE_BASE_URL); return JSON.parse(text); }
+    async function fetchStyle(id) {
+        const response = await fetch(TE_BASE_URL + '/style?id=' + encodeURIComponent(id));
+        if (!response.ok) throw new Error('Could not load map style: ' + response.status);
+        const text = await response.text();
+        return JSON.parse(text.replaceAll('http://localhost:5039', TE_BASE_URL));
+    }
     async function getBaseStyle(base) {
-        if (base === 'dark') { if (!darkStyleTemplate) { try { darkStyleTemplate = await fetchStyle('/styleDark'); } catch { return null; } } return JSON.parse(JSON.stringify(darkStyleTemplate)); }
-        if (!lightStyleTemplate) { try { lightStyleTemplate = await fetchStyle('/style'); } catch { return null; } } return JSON.parse(JSON.stringify(lightStyleTemplate));
+        if (base === 'dark') { if (!darkStyleTemplate) { try { darkStyleTemplate = await fetchStyle('dark_matter'); } catch { return null; } } return JSON.parse(JSON.stringify(darkStyleTemplate)); }
+        if (!lightStyleTemplate) { try { lightStyleTemplate = await fetchStyle('44ddhta'); } catch { return null; } } return JSON.parse(JSON.stringify(lightStyleTemplate));
     }
 
     // ─── Style Builder ───────────────────────────────────────────────
@@ -37707,49 +37707,40 @@ window.__gpcCanvasToggle = {
         if (typeof unsafeWindow !== 'undefined') { try { const m = unsafeWindow.eval('map'); if (m && typeof m.setStyle === 'function') return m; } catch {} }
         return null;
     }
-    function teGetUserConfig() { if (typeof unsafeWindow !== 'undefined' && unsafeWindow.userConfig) return unsafeWindow.userConfig; if (window.userConfig) return window.userConfig; try { return JSON.parse(localStorage.getItem('userConfig')); } catch { return null; } }
-    function inferBase(style) { if (!style?.layers) return 'dark'; const ids = new Set(style.layers.map(l => l.id)); if (ids.has('road_minor') || ids.has('highway-name-minor') || ids.has('boundary_3')) return 'light'; return 'dark'; }
-
-    function setStyleCustomInPage(style) {
-        const json = JSON.stringify(style).replace(/</g, '\\u003c');
-        const code = 'styleCustom = ' + json;
-        try { if (window.wrappedJSObject?.eval) { window.wrappedJSObject.eval(code); return true; } } catch {}
-        try { const s = document.createElement('script'); s.textContent = '(function(){try{'+code+'}catch(e){}})();'; (document.head||document.documentElement).appendChild(s); s.remove(); return true; } catch {}
-        try { (0, eval)(code); return true; } catch {}
-        return false;
-    }
-
-    function applyStyleInPlace(map, style) {
-        const liveStyle = map.getStyle(); if (!liveStyle?.layers) return false;
-        const liveIds = new Set(liveStyle.layers.map(l => l.id));
-        const allowed = new Set(['background-color','fill-color','fill-outline-color','line-color','text-color','text-halo-color','icon-opacity','raster-opacity','fill-opacity','line-width']);
-        for (const layer of style.layers||[]) { if (!liveIds.has(layer.id) || !layer.paint) continue; for (const [prop,value] of Object.entries(layer.paint)) { if (!allowed.has(prop)) continue; try { map.setPaintProperty(layer.id, prop, value); } catch {} } }
-        return true;
-    }
-
-    function triggerRepaint() { try { (0, eval)('try{if(typeof drawCachedTilesOnMap==="function")drawCachedTilesOnMap()}catch(e){};try{if(typeof synchronize==="function")synchronize("partial")}catch(e){};try{if(typeof refresh==="function")refresh()}catch(e){}'); } catch {} }
-
-    function applyStyleToMap(style, targetBase) {
-        localStorage.setItem('customTheme', JSON.stringify(style));
-        const uc = teGetUserConfig() || {}; uc.theme = 'custom'; localStorage.setItem('userConfig', JSON.stringify(uc));
-        const map = teGetMap(); if (!map) { teShowToast('Map not found — please wait for the page to load.', true); return; }
-        const liveStyle = map.getStyle ? map.getStyle() : null;
-        const liveBase = inferBase(liveStyle); const desiredBase = targetBase || inferBase(style);
-        if (liveStyle && liveBase === desiredBase) { applyStyleInPlace(map, style); setStyleCustomInPage(style); return; }
-        const applyFull = (attempt = 0) => {
-            try { if (map.isStyleLoaded && !map.isStyleLoaded()) { if (attempt < 40) return setTimeout(() => applyFull(attempt+1), 75); }
-                map.setStyle(style); setStyleCustomInPage(style);
-                const kick = () => { triggerRepaint(); setTimeout(triggerRepaint, 120); setTimeout(triggerRepaint, 450); };
-                try { map.once('styledata', kick); } catch {} try { map.once('idle', kick); } catch {}
-            } catch (e) { if (attempt < 40) return setTimeout(() => applyFull(attempt+1), 75);
-                const json = JSON.stringify(style).replace(/</g, '\\u003c');
-                try { const s = document.createElement('script'); s.textContent = '(function(){try{styleCustom='+json+';applyTheme("custom")}catch(e){}})();'; (document.head||document.documentElement).appendChild(s); s.remove(); triggerRepaint(); setTimeout(triggerRepaint,120); setTimeout(triggerRepaint,450); } catch { teShowToast('Failed to switch base style.', true); }
+    // GeoPixels owns the active slot and restores its custom style on startup.
+    // Use its style.load lifecycle so both pixel layers survive a base change.
+    let themeRequest = 0;
+    async function applyThemeToSlot(theme) {
+        const request = ++themeRequest;
+        clearTimeout(previewTimer);
+        const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        try {
+            const slot = page.readSavedStyleSlot();
+            let style = null;
+            if (theme) {
+                const base = await getBaseStyle(theme.base || 'dark');
+                if (request !== themeRequest || slot !== page.readSavedStyleSlot()) return false;
+                if (!base) throw new Error('Could not load the base style.');
+                style = buildStyle(base, theme.overrides);
             }
-        };
-        applyFull();
+            const config = JSON.parse(localStorage.getItem('userConfig')) || {};
+            config[slot === 'secondary' ? 'secondaryStyle' : 'primaryStyle'] = style ? 'custom' : null;
+            delete config.theme;
+            if (style) localStorage.setItem('customTheme', JSON.stringify(style));
+            else if (config.primaryStyle !== 'custom' && config.secondaryStyle !== 'custom') {
+                localStorage.removeItem('customTheme');
+                teSetActive('');
+            }
+            localStorage.setItem('userConfig', JSON.stringify(config));
+            // Refresh the site's lexical userConfig and styleCustom from the saved values.
+            page.loadUserConfig();
+            await page.applyStyleSlot(slot, { force: true });
+            return request === themeRequest && slot === page.readSavedStyleSlot();
+        } catch (err) {
+            teShowToast('Could not switch map theme: ' + err.message, true);
+            return false;
+        }
     }
-
-    function persistTheme(style) { localStorage.setItem('customTheme', JSON.stringify(style)); const uc = teGetUserConfig() || {}; uc.theme = 'custom'; localStorage.setItem('userConfig', JSON.stringify(uc)); }
 
     // ─── Toast ───────────────────────────────────────────────────────
     function teShowToast(msg, isError) {
@@ -37863,7 +37854,7 @@ window.__gpcCanvasToggle = {
 
     function scheduleLivePreview() {
         if (!livePreview) return; clearTimeout(previewTimer);
-        previewTimer = setTimeout(async () => { const base = await getBaseStyle(curBase); if (!base) return; applyStyleToMap(buildStyle(base, curOverrides), curBase); }, 120);
+        previewTimer = setTimeout(() => applyThemeToSlot({ base: curBase, overrides: curOverrides }), 120);
     }
 
     // Opacity row — slider (0–100%) + eyeball hide/show. Used for pattern layers
@@ -37956,9 +37947,9 @@ window.__gpcCanvasToggle = {
             const nameInput = document.getElementById('gte-theme-name'); const name = nameInput.value.trim();
             if (!name) { nameInput.style.borderColor = '#f38ba8'; nameInput.focus(); setTimeout(() => nameInput.style.borderColor = '', 1500); return; }
             const themes = teLoadThemes(); themes[name] = { overrides: { ...curOverrides }, base: curBase, createdAt: themes[name]?.createdAt || Date.now(), updatedAt: Date.now() };
-            teSaveThemes(themes); teSetActive(name); curEditName = name;
-            const base = await getBaseStyle(curBase); if (!base) return;
-            const style = buildStyle(base, curOverrides); applyStyleToMap(style, curBase); persistTheme(style);
+            teSaveThemes(themes); curEditName = name;
+            if (!await applyThemeToSlot(themes[name])) return;
+            teSetActive(name);
             teShowToast('Theme "'+name+'" saved & applied!');
         });
         panel.querySelector('#gte-load-current').addEventListener('click', async () => {
@@ -38006,18 +37997,15 @@ window.__gpcCanvasToggle = {
         }));
         const restoreBtn = panel.querySelector('#gte-restore-default');
         if (restoreBtn) restoreBtn.addEventListener('click', async () => {
-            teSetActive(''); localStorage.removeItem('customTheme');
-            const uc = teGetUserConfig(); if (uc) uc.theme = 'default'; localStorage.setItem('userConfig', JSON.stringify(uc));
-            try { const base = await getBaseStyle('light'); if (base) { const map = teGetMap(); if (map) map.setStyle(base); } } catch {}
+            if (!await applyThemeToSlot(null)) return;
             renderManager(); teShowToast('Restored default theme.');
         });
     }
 
     async function teApplyByName(name) {
         const themes = teLoadThemes(); const theme = themes[name]; if (!theme) return;
-        const base = await getBaseStyle(theme.base || 'dark'); if (!base) return;
-        const style = buildStyle(base, theme.overrides); applyStyleToMap(style, theme.base || 'dark');
-        teSetActive(name); persistTheme(style); renderManager(); teShowToast('Applied "'+name+'".');
+        if (!await applyThemeToSlot(theme)) return;
+        teSetActive(name); renderManager(); teShowToast('Applied "'+name+'".');
     }
 
     function teEditTheme(name) {
@@ -38051,21 +38039,6 @@ window.__gpcCanvasToggle = {
             else teModal.classList.add('gte-hidden');
         }
     };
-
-    // Re-apply active theme on load
-    (async () => {
-        let tries = 0;
-        while (!teGetMap() && tries < 60) { await new Promise(r => setTimeout(r, 500)); tries++; }
-        const activeName = teGetActive();
-        if (activeName) {
-            const themes = teLoadThemes();
-            if (themes[activeName]) {
-                const themeBase = themes[activeName].base || 'dark';
-                const base = await getBaseStyle(themeBase);
-                if (base) { const style = buildStyle(base, themes[activeName].overrides); applyStyleToMap(style, themeBase); persistTheme(style); }
-            }
-        }
-    })();
 
             })();
             _featureStatus.themeEditor = 'ok';
@@ -41141,11 +41114,7 @@ if (_settings.profileColorsCollapse) {
             // Inserted where the native elements visually sit, so the rest
             // of #bottomControls (the color grid below) doesn't jump
             // whichever state ends up showing.
-            if (nativeTopBar) {
-                nativeTopBar.insertAdjacentElement('afterend', group);
-            } else if (controlsRow) {
-                controlsRow.insertAdjacentElement('beforebegin', group);
-            }
+            if (controlsRow) controlsRow.before(group);
         }
 
         const switchingToPlaceholders = group.classList.contains('gpc-hidden');
@@ -42479,35 +42448,9 @@ if (_settings.profileColorsCollapse) {
             return;
         }
 
-        // Assigns a stable id to the native top bar (hexDisplay/sortBtn/
-        // brush buttons/energy/gpc-paint-close) -- it has none of its own,
-        // and hide-paint-menu.js already has to find it by class
-        // (':scope > .w-full.flex') alongside its own controlsRow naming.
-        // An id makes it easier to identify in DevTools and gives any
-        // future code (including this file's own) a direct, stable
-        // reference instead of a class-based lookup.
-        //
-        // Scope through the inner wrapper first, then allow Paint Menu
-        // Controls' own scale-content layer when that feature is enabled.
-        // An earlier version used the
-        // unscoped bottomControls.querySelector('.w-full.flex') here, which
-        // doesn't just search topBar's own class combination
-        // (w-full flex items-center justify-between gap-3); it also matches
-        // innerWrapper ITSELF, since innerWrapper's own class list (bg-white
-        // ... flex flex-col ... gap-4 w-full) separately contains both
-        // "w-full" and "flex" too. querySelector() considers the whole
-        // subtree of descendants, and innerWrapper -- a valid descendant of
-        // bottomControls -- comes before its own children in document
-        // order, so it was winning as the "first match" instead of the
-        // actual top bar div. That meant #gpc-native-top-bar ended up
-        // pointing at the ENTIRE white background panel, and toggling
-        // .gpc-hidden on it (see toggleNativeControlsForPlaceholders) hid that whole
-        // panel's background -- exactly the "blue showing through" bug
-        // reported, confirmed via the reporter's own DevTools inspection.
-        const innerWrapperEl = bottomControls.querySelector(':scope > div');
-        const nativeTopBar = innerWrapperEl
-            ? innerWrapperEl.querySelector(':scope > .gpc-pmc-scale-content > .w-full.flex, :scope > .w-full.flex')
-            : null;
+        // The layer picker also matches .w-full.flex in the new desktop
+        // panel. Identify the controls row by its own native sort button.
+        const nativeTopBar = bottomControls.querySelector('#sortBtn')?.closest('.w-full.flex');
         if (nativeTopBar && !nativeTopBar.id) nativeTopBar.id = 'gpc-native-top-bar';
 
         liveState = {
@@ -42535,50 +42478,29 @@ if (_settings.profileColorsCollapse) {
         // actually showing at any given moment (see showCompactGrid).
         const controlsRowEl = buildControlsRow();
         nativeContainer.insertAdjacentElement('beforebegin', controlsRowEl);
-        // The host wrapper normally contributes a flex column gap (gap-4)
-        // between the row and its neighbors on BOTH sides -- the native/
-        // compact palette below (unchanged, 4px) and #gpc-native-top-bar
-        // above (per explicit user feedback, brought down to 5px here too;
-        // was the full uncancelled 16px gap-4, visibly more than the 4px
-        // below). Cancel only those two gaps; do not alter spacing between
-        // the host's other children.
-        const wrapperStyle = innerWrapperEl ? getComputedStyle(innerWrapperEl) : null;
-        const rowGap = wrapperStyle ? parseFloat(wrapperStyle.rowGap || wrapperStyle.gap || '0') : 0;
-        controlsRowEl.style.marginTop = Number.isFinite(rowGap) && rowGap > 0 ? `${-rowGap + 5}px` : '5px';
-        controlsRowEl.style.marginBottom = Number.isFinite(rowGap) && rowGap > 0 ? `${-rowGap + 4}px` : '4px';
-
-        // The Paint Menu Controls feature's own collapse toggle
-        // (hide-paint-menu.js's #gpc-hide-paint-toggle / #gpc-paint-flip-pos)
-        // reorders the NATIVE top bar (.w-full.flex, with hexDisplay/
-        // sortBtn/brush buttons/energy) and this hidden .control-container-
-        // colors relative to EACH OTHER on every press via plain
-        // insertBefore() calls, regardless of whether their relative order
-        // actually needs to change -- see its own updateState(). Those
-        // calls don't know about controlsRowEl sitting between them, so the
-        // net effect drags the native top bar to end up AFTER controlsRowEl
-        // instead of before it: an unrelated feature's DOM write stepping
-        // on this one's. Rather than coupling the two features together,
-        // this MutationObserver just re-asserts controlsRowEl's own
-        // position (immediately before nativeContainer, its stable anchor)
-        // whenever the shared parent's children change for ANY reason --
-        // self-heals from this specific interaction, and any similar one,
-        // without needing to know what moved what. Debounced onto a
-        // microtask (same pattern as gpp-init.js's own gppRefreshTheme) so
-        // a burst of synchronous mutations only triggers one recheck.
-        const swapParent = nativeContainer.parentElement;
-        if (swapParent) {
-            let reorderCheckQueued = false;
-            new MutationObserver(() => {
-                if (reorderCheckQueued) return;
-                reorderCheckQueued = true;
-                Promise.resolve().then(() => {
-                    reorderCheckQueued = false;
-                    if (controlsRowEl.nextElementSibling !== nativeContainer) {
-                        nativeContainer.insertAdjacentElement('beforebegin', controlsRowEl);
-                    }
-                });
-            }).observe(swapParent, { childList: true });
-        }
+        // GeoPixels moves the same native grid between the desktop panel and
+        // mobile drawer on resize. Keep our controls and palette with that
+        // grid, including when Paint Menu Controls reorders the desktop row.
+        let paletteHost = null;
+        const followNativeGrid = () => {
+            const host = nativeContainer.parentElement;
+            if (!host) return;
+            if (host !== paletteHost) {
+                observer.disconnect();
+                observer.observe(host, { childList: true });
+                paletteHost = host;
+                const gap = parseFloat(getComputedStyle(host).rowGap) || 0;
+                controlsRowEl.style.marginTop = `${5 - gap}px`;
+                controlsRowEl.style.marginBottom = `${4 - gap}px`;
+            }
+            if (controlsRowEl.nextElementSibling !== nativeContainer) nativeContainer.before(controlsRowEl);
+            const group = document.getElementById('gpc-pmo-placeholder-group');
+            if (group && group.parentElement !== host) controlsRowEl.before(group);
+            const palette = liveState.wrap || document.getElementById('gpc-pmo-no-template-prompt');
+            if (palette && nativeContainer.nextElementSibling !== palette) nativeContainer.after(palette);
+        };
+        const observer = new MutationObserver(followNativeGrid);
+        followNativeGrid();
 
         // Ghost++'s template library loads from IndexedDB asynchronously (see
         // gppInitRuntime()), and may not be settings-enabled at all -- retry
@@ -42648,13 +42570,18 @@ if (_settings.profileColorsCollapse) {
                 const response = await _origFetch(...args);
                 try {
                     const url = typeof args[0] === 'string' ? args[0] : args[0]?.url || '';
-                    if (url.includes('/PlacePixels') && isAutoScreenshotEnabled() && _regionScreenshot) {
+                    const endpoint = url.split(/[?#]/)[0].split('/').pop();
+                    if (response.ok && (endpoint === 'PlacePixels' || endpoint === 'PlacePixelsEvent') &&
+                        isAutoScreenshotEnabled() && _regionScreenshot) {
                         const coords = loadCachedCoords();
-                        if (coords && response.ok) {
-                            // Small delay to let the tile cache update
-                            setTimeout(() => {
-                                _regionScreenshot.silentDownload(coords);
-                            }, 800);
+                        if (coords) {
+                            // The selection can change before the response or the screenshot.
+                            const eventId = endpoint === 'PlacePixelsEvent' ? JSON.parse(args[1].body).EventId : 0;
+                            if (Number.isSafeInteger(eventId) && (endpoint === 'PlacePixels' || eventId > 0)) {
+                                response.clone().text().then(result => {
+                                    if (result === 'Ok') setTimeout(() => _regionScreenshot.silentDownload(coords, eventId), 800);
+                                }).catch(() => {});
+                            }
                         }
                     }
                 } catch {}

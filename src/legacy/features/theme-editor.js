@@ -107,7 +107,11 @@
         return themes;
     }
     function teSaveThemes(themes) { localStorage.setItem(TE_STORAGE_KEY, JSON.stringify(themes)); }
-    function teGetActive() { return localStorage.getItem(TE_ACTIVE_KEY) || ''; }
+    function teGetActive() {
+        const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        if (page.resolveStyleId(page.readSavedStyleSlot()) !== 'custom') return '';
+        return localStorage.getItem(TE_ACTIVE_KEY) || '';
+    }
     function teSetActive(name) { localStorage.setItem(TE_ACTIVE_KEY, name); }
 
     // ─── Color Helpers ───────────────────────────────────────────────
@@ -126,10 +130,15 @@
 
     // ─── Base Style Templates ────────────────────────────────────────
     let lightStyleTemplate = null, darkStyleTemplate = null;
-    async function fetchStyle(endpoint) { let text = await fetch(TE_BASE_URL + endpoint).then(r => r.text()); text = text.replaceAll('http://localhost:5039', TE_BASE_URL); return JSON.parse(text); }
+    async function fetchStyle(id) {
+        const response = await fetch(TE_BASE_URL + '/style?id=' + encodeURIComponent(id));
+        if (!response.ok) throw new Error('Could not load map style: ' + response.status);
+        const text = await response.text();
+        return JSON.parse(text.replaceAll('http://localhost:5039', TE_BASE_URL));
+    }
     async function getBaseStyle(base) {
-        if (base === 'dark') { if (!darkStyleTemplate) { try { darkStyleTemplate = await fetchStyle('/styleDark'); } catch { return null; } } return JSON.parse(JSON.stringify(darkStyleTemplate)); }
-        if (!lightStyleTemplate) { try { lightStyleTemplate = await fetchStyle('/style'); } catch { return null; } } return JSON.parse(JSON.stringify(lightStyleTemplate));
+        if (base === 'dark') { if (!darkStyleTemplate) { try { darkStyleTemplate = await fetchStyle('dark_matter'); } catch { return null; } } return JSON.parse(JSON.stringify(darkStyleTemplate)); }
+        if (!lightStyleTemplate) { try { lightStyleTemplate = await fetchStyle('44ddhta'); } catch { return null; } } return JSON.parse(JSON.stringify(lightStyleTemplate));
     }
 
     // ─── Style Builder ───────────────────────────────────────────────
@@ -200,49 +209,40 @@
         if (typeof unsafeWindow !== 'undefined') { try { const m = unsafeWindow.eval('map'); if (m && typeof m.setStyle === 'function') return m; } catch {} }
         return null;
     }
-    function teGetUserConfig() { if (typeof unsafeWindow !== 'undefined' && unsafeWindow.userConfig) return unsafeWindow.userConfig; if (window.userConfig) return window.userConfig; try { return JSON.parse(localStorage.getItem('userConfig')); } catch { return null; } }
-    function inferBase(style) { if (!style?.layers) return 'dark'; const ids = new Set(style.layers.map(l => l.id)); if (ids.has('road_minor') || ids.has('highway-name-minor') || ids.has('boundary_3')) return 'light'; return 'dark'; }
-
-    function setStyleCustomInPage(style) {
-        const json = JSON.stringify(style).replace(/</g, '\\u003c');
-        const code = 'styleCustom = ' + json;
-        try { if (window.wrappedJSObject?.eval) { window.wrappedJSObject.eval(code); return true; } } catch {}
-        try { const s = document.createElement('script'); s.textContent = '(function(){try{'+code+'}catch(e){}})();'; (document.head||document.documentElement).appendChild(s); s.remove(); return true; } catch {}
-        try { (0, eval)(code); return true; } catch {}
-        return false;
-    }
-
-    function applyStyleInPlace(map, style) {
-        const liveStyle = map.getStyle(); if (!liveStyle?.layers) return false;
-        const liveIds = new Set(liveStyle.layers.map(l => l.id));
-        const allowed = new Set(['background-color','fill-color','fill-outline-color','line-color','text-color','text-halo-color','icon-opacity','raster-opacity','fill-opacity','line-width']);
-        for (const layer of style.layers||[]) { if (!liveIds.has(layer.id) || !layer.paint) continue; for (const [prop,value] of Object.entries(layer.paint)) { if (!allowed.has(prop)) continue; try { map.setPaintProperty(layer.id, prop, value); } catch {} } }
-        return true;
-    }
-
-    function triggerRepaint() { try { (0, eval)('try{if(typeof drawCachedTilesOnMap==="function")drawCachedTilesOnMap()}catch(e){};try{if(typeof synchronize==="function")synchronize("partial")}catch(e){};try{if(typeof refresh==="function")refresh()}catch(e){}'); } catch {} }
-
-    function applyStyleToMap(style, targetBase) {
-        localStorage.setItem('customTheme', JSON.stringify(style));
-        const uc = teGetUserConfig() || {}; uc.theme = 'custom'; localStorage.setItem('userConfig', JSON.stringify(uc));
-        const map = teGetMap(); if (!map) { teShowToast('Map not found — please wait for the page to load.', true); return; }
-        const liveStyle = map.getStyle ? map.getStyle() : null;
-        const liveBase = inferBase(liveStyle); const desiredBase = targetBase || inferBase(style);
-        if (liveStyle && liveBase === desiredBase) { applyStyleInPlace(map, style); setStyleCustomInPage(style); return; }
-        const applyFull = (attempt = 0) => {
-            try { if (map.isStyleLoaded && !map.isStyleLoaded()) { if (attempt < 40) return setTimeout(() => applyFull(attempt+1), 75); }
-                map.setStyle(style); setStyleCustomInPage(style);
-                const kick = () => { triggerRepaint(); setTimeout(triggerRepaint, 120); setTimeout(triggerRepaint, 450); };
-                try { map.once('styledata', kick); } catch {} try { map.once('idle', kick); } catch {}
-            } catch (e) { if (attempt < 40) return setTimeout(() => applyFull(attempt+1), 75);
-                const json = JSON.stringify(style).replace(/</g, '\\u003c');
-                try { const s = document.createElement('script'); s.textContent = '(function(){try{styleCustom='+json+';applyTheme("custom")}catch(e){}})();'; (document.head||document.documentElement).appendChild(s); s.remove(); triggerRepaint(); setTimeout(triggerRepaint,120); setTimeout(triggerRepaint,450); } catch { teShowToast('Failed to switch base style.', true); }
+    // GeoPixels owns the active slot and restores its custom style on startup.
+    // Use its style.load lifecycle so both pixel layers survive a base change.
+    let themeRequest = 0;
+    async function applyThemeToSlot(theme) {
+        const request = ++themeRequest;
+        clearTimeout(previewTimer);
+        const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        try {
+            const slot = page.readSavedStyleSlot();
+            let style = null;
+            if (theme) {
+                const base = await getBaseStyle(theme.base || 'dark');
+                if (request !== themeRequest || slot !== page.readSavedStyleSlot()) return false;
+                if (!base) throw new Error('Could not load the base style.');
+                style = buildStyle(base, theme.overrides);
             }
-        };
-        applyFull();
+            const config = JSON.parse(localStorage.getItem('userConfig')) || {};
+            config[slot === 'secondary' ? 'secondaryStyle' : 'primaryStyle'] = style ? 'custom' : null;
+            delete config.theme;
+            if (style) localStorage.setItem('customTheme', JSON.stringify(style));
+            else if (config.primaryStyle !== 'custom' && config.secondaryStyle !== 'custom') {
+                localStorage.removeItem('customTheme');
+                teSetActive('');
+            }
+            localStorage.setItem('userConfig', JSON.stringify(config));
+            // Refresh the site's lexical userConfig and styleCustom from the saved values.
+            page.loadUserConfig();
+            await page.applyStyleSlot(slot, { force: true });
+            return request === themeRequest && slot === page.readSavedStyleSlot();
+        } catch (err) {
+            teShowToast('Could not switch map theme: ' + err.message, true);
+            return false;
+        }
     }
-
-    function persistTheme(style) { localStorage.setItem('customTheme', JSON.stringify(style)); const uc = teGetUserConfig() || {}; uc.theme = 'custom'; localStorage.setItem('userConfig', JSON.stringify(uc)); }
 
     // ─── Toast ───────────────────────────────────────────────────────
     function teShowToast(msg, isError) {
@@ -356,7 +356,7 @@
 
     function scheduleLivePreview() {
         if (!livePreview) return; clearTimeout(previewTimer);
-        previewTimer = setTimeout(async () => { const base = await getBaseStyle(curBase); if (!base) return; applyStyleToMap(buildStyle(base, curOverrides), curBase); }, 120);
+        previewTimer = setTimeout(() => applyThemeToSlot({ base: curBase, overrides: curOverrides }), 120);
     }
 
     // Opacity row — slider (0–100%) + eyeball hide/show. Used for pattern layers
@@ -449,9 +449,9 @@
             const nameInput = document.getElementById('gte-theme-name'); const name = nameInput.value.trim();
             if (!name) { nameInput.style.borderColor = '#f38ba8'; nameInput.focus(); setTimeout(() => nameInput.style.borderColor = '', 1500); return; }
             const themes = teLoadThemes(); themes[name] = { overrides: { ...curOverrides }, base: curBase, createdAt: themes[name]?.createdAt || Date.now(), updatedAt: Date.now() };
-            teSaveThemes(themes); teSetActive(name); curEditName = name;
-            const base = await getBaseStyle(curBase); if (!base) return;
-            const style = buildStyle(base, curOverrides); applyStyleToMap(style, curBase); persistTheme(style);
+            teSaveThemes(themes); curEditName = name;
+            if (!await applyThemeToSlot(themes[name])) return;
+            teSetActive(name);
             teShowToast('Theme "'+name+'" saved & applied!');
         });
         panel.querySelector('#gte-load-current').addEventListener('click', async () => {
@@ -499,18 +499,15 @@
         }));
         const restoreBtn = panel.querySelector('#gte-restore-default');
         if (restoreBtn) restoreBtn.addEventListener('click', async () => {
-            teSetActive(''); localStorage.removeItem('customTheme');
-            const uc = teGetUserConfig(); if (uc) uc.theme = 'default'; localStorage.setItem('userConfig', JSON.stringify(uc));
-            try { const base = await getBaseStyle('light'); if (base) { const map = teGetMap(); if (map) map.setStyle(base); } } catch {}
+            if (!await applyThemeToSlot(null)) return;
             renderManager(); teShowToast('Restored default theme.');
         });
     }
 
     async function teApplyByName(name) {
         const themes = teLoadThemes(); const theme = themes[name]; if (!theme) return;
-        const base = await getBaseStyle(theme.base || 'dark'); if (!base) return;
-        const style = buildStyle(base, theme.overrides); applyStyleToMap(style, theme.base || 'dark');
-        teSetActive(name); persistTheme(style); renderManager(); teShowToast('Applied "'+name+'".');
+        if (!await applyThemeToSlot(theme)) return;
+        teSetActive(name); renderManager(); teShowToast('Applied "'+name+'".');
     }
 
     function teEditTheme(name) {
@@ -544,21 +541,6 @@
             else teModal.classList.add('gte-hidden');
         }
     };
-
-    // Re-apply active theme on load
-    (async () => {
-        let tries = 0;
-        while (!teGetMap() && tries < 60) { await new Promise(r => setTimeout(r, 500)); tries++; }
-        const activeName = teGetActive();
-        if (activeName) {
-            const themes = teLoadThemes();
-            if (themes[activeName]) {
-                const themeBase = themes[activeName].base || 'dark';
-                const base = await getBaseStyle(themeBase);
-                if (base) { const style = buildStyle(base, themes[activeName].overrides); applyStyleToMap(style, themeBase); persistTheme(style); }
-            }
-        }
-    })();
 
             })();
             _featureStatus.themeEditor = 'ok';

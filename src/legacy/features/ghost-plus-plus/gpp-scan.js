@@ -8,7 +8,7 @@
     //
     // ── scanSummary shape (documented contract for other Ghost++ files) ──
     //   template.scanSummary = {
-    //     scannedAt: <ISO string>,
+    //     scannedAt: <ISO string>, eventId: <paint target, 0 = World>,
     //     total:   <int>,   // every opaque cell in the template, regardless of mask
     //     correct: <int>,   // ...and matched the map exactly
     //     wrong:   <int>,   // ...and the map has a different colour there
@@ -212,6 +212,8 @@
         const bounds = core.computeGridBounds(template.position, template.width, template.height);
         if (!bounds) throw new Error('Template has no position.');
 
+        const eventId = gppReadScanEventId();
+        const tileCache = gppReadScanTileCache(eventId);
         const paletteLookup = new Map();
         template.palette.forEach((packed, index) => paletteLookup.set(packed, index));
 
@@ -250,7 +252,7 @@
                 const regionHeight = yMax - yMin + 1;
                 const localXStart = xMin - bounds.left;
 
-                const sourceBitmap = gppGetTileBitmap(tileX, tileY); // null => tile not synced yet
+                const sourceBitmap = tileCache?.get(tileX + ',' + tileY)?.colorBitmap; // null => tile not synced yet
                 let croppedBitmap = null;
                 if (sourceBitmap) {
                     try {
@@ -315,7 +317,7 @@
             unknown += agg.unknown;
         }
 
-        template.scanSummary = { scannedAt: new Date().toISOString(), total, correct, wrong, missing, unknown, perColour, states };
+        template.scanSummary = { scannedAt: new Date().toISOString(), eventId, total, correct, wrong, missing, unknown, perColour, states };
         return template.scanSummary;
     }
 

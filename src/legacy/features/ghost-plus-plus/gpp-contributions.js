@@ -18,7 +18,7 @@
     //   wrong[user]   = cells the user painted in a different colour
     // A tile that has left the cache since the scan (Improved Map
     // Rendering's cache budget can evict) is fetched back from
-    // /GetPixelsCached, one tile per request like Regions Highscore does;
+    // the layer recorded by the scan, one tile per request;
     // a tile that still can't be read leaves its cells "unattributed",
     // which the summary reports rather than silently dropping.
     //
@@ -93,9 +93,10 @@
         });
     }
 
-    async function gppContribBitmapFromDeltas(deltas, tileX, tileY, tileSize) {
+    async function gppContribBitmapFromDeltas(deltas, tileX, tileY, tileSize, base) {
         const canvas = new OffscreenCanvas(tileSize, tileSize);
         const ctx = canvas.getContext('2d');
+        if (base) ctx.drawImage(base, 0, 0);
         for (const delta of deltas) {
             const gridX = delta[0], gridY = delta[1], userId = delta[3];
             ctx.fillStyle = 'rgb(' + ((userId >> 16) & 255) + ',' + ((userId >> 8) & 255) + ',' + (userId & 255) + ')';
@@ -106,19 +107,18 @@
 
     // Fallback for a tile the site no longer holds: the same request the
     // site's own sync makes for a full tile (timestamp 0 => full WebP).
-    async function gppContribFetchTileUserBitmap(tileX, tileY, tileSize) {
-        const response = await fetch('https://geopixels.net/GetPixelsCached', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ Tiles: [{ x: tileX, y: tileY, timestamp: 0 }] }),
-        });
-        if (!response.ok) throw new Error('Tile request failed (' + response.status + ').');
-        const data = await response.json();
-        const info = data && data.Tiles ? data.Tiles['tile_' + tileX + '_' + tileY] : null;
+    async function gppContribFetchTileUserBitmap(tileX, tileY, tileSize, eventId) {
+        const info = await gppFetchLayerTileInfo(tileX, tileY, eventId);
         if (!info) return null;
-        if (info.Type === 'full' && info.UserWebP) return gppContribDecodeWebP(info.UserWebP);
-        if (Array.isArray(info.Pixels) && info.Pixels.length) return gppContribBitmapFromDeltas(info.Pixels, tileX, tileY, tileSize);
-        return null;
+        const base = info.Type === 'full' && info.UserWebP ? await gppContribDecodeWebP(info.UserWebP) : null;
+        // A full/empty response carries its later edits newest-first.
+        const deltas = Array.isArray(info.Deltas) ? info.Deltas.slice().reverse() : info.Pixels;
+        if (!deltas?.length) return base;
+        try {
+            return await gppContribBitmapFromDeltas(deltas, tileX, tileY, tileSize, base);
+        } finally {
+            if (base) base.close();
+        }
     }
 
     // Walks the same tile rectangles the scan walked, reading the owner
@@ -132,7 +132,8 @@
         const tileSize = grid.tileSize;
         const bounds = core.computeGridBounds(template.position, template.width, template.height);
         if (!bounds) throw new Error('Template has no position.');
-        const states = template.scanSummary.states;
+        const { states, eventId = 0 } = template.scanSummary;
+        const tileCache = gppReadScanTileCache(eventId);
         const indices = template.indices;
         const empty = core.emptyValue(template.indexType);
         const width = template.width;
@@ -176,11 +177,11 @@
             if (!wanted) continue;
 
             onProgress('Reading tile ' + (t + 1) + ' of ' + tiles.length + '…');
-            let userBitmap = gppGetTileUserBitmap(tileX, tileY);
+            let userBitmap = tileCache?.get(tileX + ',' + tileY)?.userBitmap;
             let fetched = null;
             if (!userBitmap) {
                 onProgress('Fetching tile ' + (t + 1) + ' of ' + tiles.length + ' from the server…');
-                try { fetched = await gppContribFetchTileUserBitmap(tileX, tileY, tileSize); } catch (_) { fetched = null; }
+                try { fetched = await gppContribFetchTileUserBitmap(tileX, tileY, tileSize, eventId); } catch (_) { fetched = null; }
                 userBitmap = fetched;
             }
             if (run.cancelled) { if (fetched) fetched.close(); return null; }

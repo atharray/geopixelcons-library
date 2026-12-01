@@ -404,6 +404,8 @@
 
     // ==================== PIXEL COMPUTATION ====================
     async function computeRegionPixels(bounds, updateProgress) {
+        const eventId = gppReadScanEventId();
+        const cache = gppReadScanTileCache(eventId);
         const userCounts = new Map();
         const { minX, maxX, minY, maxY } = bounds;
 
@@ -442,7 +444,7 @@
 
             // Try to get from cache first
             let userBitmap = null;
-            const cached = tileImageCache.get(tileKey);
+            const cached = cache?.get(tileKey);
             console.log(`[Regions Highscore] Cache lookup for ${tileKey}:`, cached ? 'FOUND' : 'NOT FOUND');
             if (cached) {
                 console.log(`[Regions Highscore] Cache entry keys:`, Object.keys(cached));
@@ -458,13 +460,9 @@
                     updateProgress(`Fetching tile ${tileKey}...`);
                 }
                 try {
-                    const tileData = await fetchTileData(tileX, tileY);
-                    console.log(`[Regions Highscore] API response for ${tileKey}:`, tileData);
-                    if (tileData && tileData.userBitmap) {
-                        userBitmap = tileData.userBitmap;
-                        console.log(`[Regions Highscore] Fetched userBitmap, size: ${userBitmap.width}x${userBitmap.height}`);
-                    }
+                    userBitmap = await gppContribFetchTileUserBitmap(tileX, tileY, TILE_SIZE, eventId);
                 } catch (err) {
+                    if (eventId) throw err;
                     console.warn(`[Regions Highscore] Failed to fetch tile ${tileKey}:`, err);
                     continue;
                 }
@@ -543,6 +541,7 @@
                 0, 0, regionWidth, regionHeight
             );
 
+            if (userBitmap !== cached?.userBitmap) userBitmap.close();
             const imageData = tempCtx.getImageData(0, 0, regionWidth, regionHeight);
             const data = imageData.data;
 
@@ -591,78 +590,6 @@
         console.log(`[Regions Highscore] Unique users: ${userCounts.size}`);
 
         return userCounts;
-    }
-
-    async function fetchTileData(tileX, tileY) {
-        const response = await fetch('https://geopixels.net/GetPixelsCached', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                Tiles: [{ x: tileX, y: tileY, timestamp: 0 }],
-            }),
-        });
-
-        if (!response.ok) {
-            throw new Error(`API returned ${response.status}`);
-        }
-
-        const data = await response.json();
-        const tileKey = `tile_${tileX}_${tileY}`;
-        const tileInfo = data.Tiles[tileKey];
-
-        console.log(`[Regions Highscore] API tile key: ${tileKey}`);
-        console.log(`[Regions Highscore] Available tiles in response:`, Object.keys(data.Tiles));
-        console.log(`[Regions Highscore] Tile info:`, tileInfo);
-
-        if (!tileInfo) return null;
-
-        // Handle full tile with WebP images
-        if (tileInfo.Type === 'full' && tileInfo.UserWebP) {
-            const userBitmap = await decodeWebPToBitmap(tileInfo.UserWebP);
-            return { userBitmap };
-        }
-
-        // Handle delta (partial update) - we need to process deltas
-        if (tileInfo.Pixels && tileInfo.Pixels.length > 0) {
-            // Create bitmap from deltas
-            const userBitmap = await createBitmapFromDeltas(tileInfo.Pixels, tileX, tileY);
-            return { userBitmap };
-        }
-
-        return null;
-    }
-
-    async function decodeWebPToBitmap(base64Data) {
-        return new Promise((resolve, reject) => {
-            const img = new Image();
-            img.onload = () => {
-                createImageBitmap(img).then(resolve).catch(reject);
-            };
-            img.onerror = reject;
-            img.src = `data:image/webp;base64,${base64Data}`;
-        });
-    }
-
-    async function createBitmapFromDeltas(deltas, tileX, tileY) {
-        const canvas = new OffscreenCanvas(TILE_SIZE, TILE_SIZE);
-        const ctx = canvas.getContext('2d');
-
-        for (const delta of deltas) {
-            const [gridX, gridY, color, userId] = delta;
-            // Y is NOT inverted - use direct coordinates
-            const localX = gridX - tileX;
-            const localY = gridY - tileY;
-
-            // Encode userId as RGB
-            const r = (userId >> 16) & 0xff;
-            const g = (userId >> 8) & 0xff;
-            const b = userId & 0xff;
-
-            ctx.fillStyle = `rgb(${r},${g},${b})`;
-            ctx.fillRect(localX, localY, 1, 1);
-        }
-
-        return createImageBitmap(canvas);
     }
 
     // ==================== LEADERBOARD ====================

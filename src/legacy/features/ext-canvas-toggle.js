@@ -47,13 +47,31 @@
 if (window.${BRIDGE_FLAG}) return;
 window.${BRIDGE_FLAG} = true;
 
+var selectedOpacity = null;
+function applyOpacity(v) {
+    if (typeof pixelTileLayer !== 'undefined' && pixelTileLayer) pixelTileLayer.opacity = v;
+    if (typeof eventLayers !== 'undefined') {
+        eventLayers.forEach(function (event) { event.layer.opacity = v; });
+    }
+}
+
+// Hiding then showing an event creates a fresh PixelTileLayer at full opacity.
+if (typeof reconcileEventLayers === 'function') {
+    var originalReconcile = reconcileEventLayers;
+    window.reconcileEventLayers = function () {
+        var result = originalReconcile.apply(this, arguments);
+        if (selectedOpacity !== null) applyOpacity(selectedOpacity);
+        return result;
+    };
+}
+
 window.__gpcCanvasToggle = {
     set: function (value) {
         try {
-            if (typeof pixelTileLayer === 'undefined' || !pixelTileLayer) return false;
             var v = Number(value);
             if (!(v >= 0 && v <= 1)) return false;
-            pixelTileLayer.opacity = v;
+            selectedOpacity = v;
+            applyOpacity(v);
             if (typeof map !== 'undefined' && map && typeof map.triggerRepaint === 'function') {
                 map.triggerRepaint();
             }

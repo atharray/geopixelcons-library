@@ -31,7 +31,7 @@ test('publishes the library bridge when @require wraps the source', () => {
 test('keeps the legacy application behind the boot boundary', () => {
     assert.match(artifact, /function boot\(\)/);
     assert.match(artifact, /FEATURE: Ghost Template Manager/);
-    assert.match(artifact, /const VERSION = '2\.20\.0';/);
+    assert.match(artifact, /const VERSION = '2\.20\.1';/);
     const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const versionPattern = new RegExp(`const LIBRARY_VERSION = '${escapedVersion}'; // x-release-please-version`);
     assert.match(artifact, versionPattern);
@@ -112,7 +112,7 @@ test('keeps Painting Menu Overhaul responsive and exposes selected-colour scan f
     assert.match(artifact, /countMinInput\.dispatchEvent\(new Event\('input'/);
     assert.match(artifact, /gpc-hide-paint-toggle/);
     assert.match(artifact, /controlsRowEl\.style\.marginBottom/);
-    assert.match(artifact, /-rowGap \+ 4/);
+    assert.match(artifact, /4 - gap/);
     assert.match(paintingMenuOverhaulSource, /gpc-pmo-palette-grid/);
     assert.doesNotMatch(paintingMenuOverhaulSource, /gpc-mobile-/);
 });
@@ -210,7 +210,7 @@ test('filters canvas tiles through the blocked user list at the layer boundary',
     // The whole feature depends on hooking the single texture-upload choke
     // point rather than the render loop, so that tileImageCache stays
     // untouched ground truth for Ghost++ and the native pixel inspector.
-    assert.match(artifact, /pixelTileLayer\.setTile = function \(tileKey, source, corners\)/);
+    assert.match(artifact, /layer\.setTile = function \(tileKey, source, corners\)/);
     assert.match(artifact, /__gpcBlockedUsersOriginal/);
 
     // Attribution decode must key on alpha, never on the id value: user id 0
@@ -220,7 +220,7 @@ test('filters canvas tiles through the blocked user list at the layer boundary',
 
     // Per-tile id index keyed on bitmap identity, not tile key -- index.js
     // rebuilds cache entries with a spread that would carry a stale index.
-    assert.match(artifact, /if \(!idx \|\| idx\.bmp !== ub\)/);
+    assert.match(artifact, /idIndex\.get\(ub\)/);
 
     assert.match(artifact, /window\.__gpcBlockedUsers = \{/);
     assert.match(artifact, /\/GetUserProfile/);
@@ -317,7 +317,8 @@ test('warns before painting over queued pixels owned by blocked users', () => {
     // and confirmation invokes the real page-realm function exactly once.
     assert.match(artifact, /const PAINT_WARNING_ID = 'gpp-blocked-paint-warning'/);
     assert.match(artifact, /document\.addEventListener\('click', guardPaintEvent, true\)/);
-    assert.match(artifact, /document\.addEventListener\('keydown', guardPaintEvent, true\)/);
+    assert.doesNotMatch(artifact, /document\.addEventListener\('keydown', guardPaintEvent, true\)/);
+    assert.match(artifact, /target\.closest\('#commitBtn, #commitBtnMobile'\)/);
     assert.match(artifact, /event\.stopImmediatePropagation\(\)/);
     assert.match(artifact, /Paint over blocked user\?/);
     assert.match(artifact, /bridge\.commitPaint\(\)/);

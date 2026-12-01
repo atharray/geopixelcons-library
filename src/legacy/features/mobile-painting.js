@@ -1800,11 +1800,7 @@
             // Inserted where the native elements visually sit, so the rest
             // of #bottomControls (the color grid below) doesn't jump
             // whichever state ends up showing.
-            if (nativeTopBar) {
-                nativeTopBar.insertAdjacentElement('afterend', group);
-            } else if (controlsRow) {
-                controlsRow.insertAdjacentElement('beforebegin', group);
-            }
+            if (controlsRow) controlsRow.before(group);
         }
 
         const switchingToPlaceholders = group.classList.contains('gpc-hidden');
@@ -3138,35 +3134,9 @@
             return;
         }
 
-        // Assigns a stable id to the native top bar (hexDisplay/sortBtn/
-        // brush buttons/energy/gpc-paint-close) -- it has none of its own,
-        // and hide-paint-menu.js already has to find it by class
-        // (':scope > .w-full.flex') alongside its own controlsRow naming.
-        // An id makes it easier to identify in DevTools and gives any
-        // future code (including this file's own) a direct, stable
-        // reference instead of a class-based lookup.
-        //
-        // Scope through the inner wrapper first, then allow Paint Menu
-        // Controls' own scale-content layer when that feature is enabled.
-        // An earlier version used the
-        // unscoped bottomControls.querySelector('.w-full.flex') here, which
-        // doesn't just search topBar's own class combination
-        // (w-full flex items-center justify-between gap-3); it also matches
-        // innerWrapper ITSELF, since innerWrapper's own class list (bg-white
-        // ... flex flex-col ... gap-4 w-full) separately contains both
-        // "w-full" and "flex" too. querySelector() considers the whole
-        // subtree of descendants, and innerWrapper -- a valid descendant of
-        // bottomControls -- comes before its own children in document
-        // order, so it was winning as the "first match" instead of the
-        // actual top bar div. That meant #gpc-native-top-bar ended up
-        // pointing at the ENTIRE white background panel, and toggling
-        // .gpc-hidden on it (see toggleNativeControlsForPlaceholders) hid that whole
-        // panel's background -- exactly the "blue showing through" bug
-        // reported, confirmed via the reporter's own DevTools inspection.
-        const innerWrapperEl = bottomControls.querySelector(':scope > div');
-        const nativeTopBar = innerWrapperEl
-            ? innerWrapperEl.querySelector(':scope > .gpc-pmc-scale-content > .w-full.flex, :scope > .w-full.flex')
-            : null;
+        // The layer picker also matches .w-full.flex in the new desktop
+        // panel. Identify the controls row by its own native sort button.
+        const nativeTopBar = bottomControls.querySelector('#sortBtn')?.closest('.w-full.flex');
         if (nativeTopBar && !nativeTopBar.id) nativeTopBar.id = 'gpc-native-top-bar';
 
         liveState = {
@@ -3194,50 +3164,29 @@
         // actually showing at any given moment (see showCompactGrid).
         const controlsRowEl = buildControlsRow();
         nativeContainer.insertAdjacentElement('beforebegin', controlsRowEl);
-        // The host wrapper normally contributes a flex column gap (gap-4)
-        // between the row and its neighbors on BOTH sides -- the native/
-        // compact palette below (unchanged, 4px) and #gpc-native-top-bar
-        // above (per explicit user feedback, brought down to 5px here too;
-        // was the full uncancelled 16px gap-4, visibly more than the 4px
-        // below). Cancel only those two gaps; do not alter spacing between
-        // the host's other children.
-        const wrapperStyle = innerWrapperEl ? getComputedStyle(innerWrapperEl) : null;
-        const rowGap = wrapperStyle ? parseFloat(wrapperStyle.rowGap || wrapperStyle.gap || '0') : 0;
-        controlsRowEl.style.marginTop = Number.isFinite(rowGap) && rowGap > 0 ? `${-rowGap + 5}px` : '5px';
-        controlsRowEl.style.marginBottom = Number.isFinite(rowGap) && rowGap > 0 ? `${-rowGap + 4}px` : '4px';
-
-        // The Paint Menu Controls feature's own collapse toggle
-        // (hide-paint-menu.js's #gpc-hide-paint-toggle / #gpc-paint-flip-pos)
-        // reorders the NATIVE top bar (.w-full.flex, with hexDisplay/
-        // sortBtn/brush buttons/energy) and this hidden .control-container-
-        // colors relative to EACH OTHER on every press via plain
-        // insertBefore() calls, regardless of whether their relative order
-        // actually needs to change -- see its own updateState(). Those
-        // calls don't know about controlsRowEl sitting between them, so the
-        // net effect drags the native top bar to end up AFTER controlsRowEl
-        // instead of before it: an unrelated feature's DOM write stepping
-        // on this one's. Rather than coupling the two features together,
-        // this MutationObserver just re-asserts controlsRowEl's own
-        // position (immediately before nativeContainer, its stable anchor)
-        // whenever the shared parent's children change for ANY reason --
-        // self-heals from this specific interaction, and any similar one,
-        // without needing to know what moved what. Debounced onto a
-        // microtask (same pattern as gpp-init.js's own gppRefreshTheme) so
-        // a burst of synchronous mutations only triggers one recheck.
-        const swapParent = nativeContainer.parentElement;
-        if (swapParent) {
-            let reorderCheckQueued = false;
-            new MutationObserver(() => {
-                if (reorderCheckQueued) return;
-                reorderCheckQueued = true;
-                Promise.resolve().then(() => {
-                    reorderCheckQueued = false;
-                    if (controlsRowEl.nextElementSibling !== nativeContainer) {
-                        nativeContainer.insertAdjacentElement('beforebegin', controlsRowEl);
-                    }
-                });
-            }).observe(swapParent, { childList: true });
-        }
+        // GeoPixels moves the same native grid between the desktop panel and
+        // mobile drawer on resize. Keep our controls and palette with that
+        // grid, including when Paint Menu Controls reorders the desktop row.
+        let paletteHost = null;
+        const followNativeGrid = () => {
+            const host = nativeContainer.parentElement;
+            if (!host) return;
+            if (host !== paletteHost) {
+                observer.disconnect();
+                observer.observe(host, { childList: true });
+                paletteHost = host;
+                const gap = parseFloat(getComputedStyle(host).rowGap) || 0;
+                controlsRowEl.style.marginTop = `${5 - gap}px`;
+                controlsRowEl.style.marginBottom = `${4 - gap}px`;
+            }
+            if (controlsRowEl.nextElementSibling !== nativeContainer) nativeContainer.before(controlsRowEl);
+            const group = document.getElementById('gpc-pmo-placeholder-group');
+            if (group && group.parentElement !== host) controlsRowEl.before(group);
+            const palette = liveState.wrap || document.getElementById('gpc-pmo-no-template-prompt');
+            if (palette && nativeContainer.nextElementSibling !== palette) nativeContainer.after(palette);
+        };
+        const observer = new MutationObserver(followNativeGrid);
+        followNativeGrid();
 
         // Ghost++'s template library loads from IndexedDB asynchronously (see
         // gppInitRuntime()), and may not be settings-enabled at all -- retry

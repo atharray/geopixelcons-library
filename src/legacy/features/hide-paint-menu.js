@@ -35,7 +35,7 @@
         // Keep the original width behavior but add positioning control
         bottomControls.style.position = 'fixed';
         bottomControls.style.bottom = '1rem';
-        bottomControls.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
+        bottomControls.style.transition = 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
         // Remove any width override to preserve original responsive behavior
         bottomControls.style.width = '';
         bottomControls.style.maxWidth = '';
@@ -350,9 +350,7 @@
         const controlsRow = innerWrapper
             ? innerWrapper.querySelector(':scope > .w-full.flex')
             : null;
-        const colorsDiv = innerWrapper
-            ? innerWrapper.querySelector(':scope > .control-container-colors')
-            : null;
+        const colorsDiv = bottomControls.querySelector('.control-container-colors');
         // Painting Menu Overhaul can replace the live native nodes inside this
         // feature's scale-content layer. Resolve their current shared parent
         // inside updateState instead of retaining the old direct-wrapper
@@ -371,7 +369,10 @@
         // scaled height back to the native wrapper.
         let paintMenuScale = null;
         function createPaintMenuControlsScale() {
-            const root = innerWrapper;
+            const mobilePanel = bottomControls.querySelector(':scope > #mobilePanel');
+            const desktopLayout = mobilePanel && window.matchMedia('(min-width: 768px)');
+            const currentPanel = () => desktopLayout && !desktopLayout.matches ? mobilePanel : innerWrapper;
+            let root = currentPanel();
             if (!root) return null;
 
             const MIN = 75;
@@ -550,6 +551,7 @@
                 if (state.widthLock) return;
                 const style = getComputedStyle(root);
                 const rectWidth = root.getBoundingClientRect().width;
+                if (rectWidth <= 0) return;
                 const horizontalChrome = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
                     .reduce((total, property) => total + (parseFloat(style[property]) || 0), 0);
                 const contentWidth = style.boxSizing === 'border-box'
@@ -716,24 +718,45 @@
             };
             const mount = () => {
                 ensureStyle();
-                root.classList.add('gpc-pmc-scale-root');
                 state.percent = read();
                 ensureTab();
-                restoreContent();
-                const content = ensureContent();
                 const rootObserver = new MutationObserver(() => {
                     restoreContent();
                     requestLayout();
                 });
-                rootObserver.observe(root, { childList: true });
                 const contentObserver = new MutationObserver(requestLayout);
-                contentObserver.observe(content, { childList: true, subtree: true });
+                const sizeObserver = new ResizeObserver(requestLayout);
+                const attachPanel = () => {
+                    root.classList.add('gpc-pmc-scale-root');
+                    restoreContent();
+                    rootObserver.observe(root, { childList: true });
+                    contentObserver.observe(state.content, { childList: true, subtree: true });
+                    sizeObserver.observe(state.content);
+                    apply(state.percent);
+                };
+                attachPanel();
+                desktopLayout?.addEventListener('change', () => {
+                    const next = currentPanel();
+                    if (next === root) return;
+                    rootObserver.disconnect();
+                    contentObserver.disconnect();
+                    sizeObserver.disconnect();
+                    releaseNativeWidth();
+                    root.style.height = '';
+                    root.style.removeProperty('--gpc-pmc-ui-scale');
+                    delete root.dataset.gpcPmcUiScale;
+                    root.classList.remove('gpc-pmc-scale-root');
+                    state.content.replaceWith(...state.content.children);
+                    state.content = null;
+                    root = next;
+                    attachPanel();
+                    updateState();
+                });
                 topBar.addEventListener('click', requestLayout);
                 window.addEventListener('resize', requestViewportReflow, { passive: true });
                 if (window.visualViewport) {
                     window.visualViewport.addEventListener('resize', requestViewportReflow, { passive: true });
                 }
-                apply(state.percent);
             };
             return Object.freeze({ get tab() { return tab; }, mount, requestLayout, apply, getRoot: () => root, getContent: () => ensureContent() });
         }
@@ -833,7 +856,7 @@
             if (!isDragging) return;
             isDragging = false;
             dragBar.style.cursor = 'grab';
-            bottomControls.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
+            bottomControls.style.transition = 'transform 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
             localStorage.setItem(DRAG_STORAGE_KEY, String(dragOffsetX));
         }
 
