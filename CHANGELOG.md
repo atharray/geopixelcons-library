@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.20.1](https://github.com/atharray/geopixelcons-library/compare/v2.20.0...v2.20.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* restore Christmas event compatibility ([#102](https://github.com/atharray/geopixelcons-library/issues/102)) ([a7f32a0](https://github.com/atharray/geopixelcons-library/commit/a7f32a01c2bc74e097d4a24f781be302a8a99ee2))
+
 ## [2.20.0](https://github.com/atharray/geopixelcons-library/compare/v2.19.1...v2.20.0) (2026-10-13)
 
 
