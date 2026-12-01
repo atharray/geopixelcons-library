@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.20.0';
+    const VERSION = '2.20.1';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1565,6 +1565,17 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.20.1',
+            date: '2026-12-01',
+            items: [
+                { type: 'fixed', text: 'Paint Menu Controls and the Ghost++ palette follow the active desktop or mobile paint panel when the screen is resized.' },
+                { type: 'fixed', text: 'Start in Shift Lock keeps both random-art buttons working after switching tabs.' },
+                { type: 'fixed', text: 'Region Screenshot and Regions Highscore use the selected paint layer. Automatic screenshots use the layer where the paint was submitted.' },
+                { type: 'fixed', text: 'Theme Editor uses the selected map style correctly during the Christmas event.' },
+                { type: 'fixed', text: 'Canvas Toggle and Blocked Users handle event layers. Ghost++ scans and contributor counts use the chosen paint target.' },
+            ]
+        },
         {
             version: '2.20.0',
             date: '2026-10-13',

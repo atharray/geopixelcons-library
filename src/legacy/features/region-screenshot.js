@@ -853,7 +853,8 @@
     }
 
     // ==================== SCREENSHOT RENDERING ====================
-    async function renderRegionToCanvas(bounds, updateProgress) {
+    async function renderRegionToCanvas(bounds, updateProgress, eventId = gppReadScanEventId(), useCache = true) {
+        const cache = useCache ? gppReadScanTileCache(eventId) : null;
         const { minX, maxX, minY, maxY } = bounds;
         const outWidth  = maxX - minX + 1;
         const outHeight = maxY - minY + 1;
@@ -882,6 +883,21 @@
 
         let processed = 0;
         for (const [tileX, tileY] of neededTiles) {
+            const owned = [];
+            try {
+                await drawTile(tileX, tileY, owned);
+            } finally {
+                for (const bitmap of owned) bitmap.close();
+            }
+        }
+
+        async function drawTile(tileX, tileY, owned) {
+            async function fetchTile() {
+                const tile = await fetchTileColorBitmap(tileX, tileY, eventId);
+                if (tile.colorBitmap) owned.push(tile.colorBitmap);
+                if (tile.userBitmap) owned.push(tile.userBitmap);
+                return tile;
+            }
             processed++;
             const tileKey = `${tileX},${tileY}`;
             updateProgress && updateProgress(`Processing tile ${processed}/${neededTiles.length}…`);
@@ -894,7 +910,7 @@
             let userBitmap = null;
             let deltas = null;
 
-            const cached = tileImageCache.get(tileKey);
+            const cached = cache?.get(tileKey);
             if (cached) {
                 colorBitmap = cached.colorBitmap || null;
                 userBitmap = cached.userBitmap || null;
@@ -905,13 +921,14 @@
             if (!colorBitmap) {
                 updateProgress && updateProgress(`Fetching tile ${tileKey} from server…`);
                 try {
-                    const fetched = await fetchTileColorBitmap(tileX, tileY);
+                    const fetched = await fetchTile();
                     colorBitmap = fetched.colorBitmap;
                     userBitmap = fetched.userBitmap;
-                    deltas = fetched.deltas;
+                    deltas = null;
                 } catch (err) {
+                    if (eventId) throw err;
                     console.warn(`[Region Screenshot] Could not load tile ${tileKey}:`, err);
-                    continue;
+                    return;
                 }
             }
 
@@ -920,18 +937,18 @@
             // actually needs it.
             if (colorBitmap && (blockedOpacities.size > 0 || janitorView) && !userBitmap) {
                 try {
-                    const fetched = await fetchTileColorBitmap(tileX, tileY);
+                    const fetched = await fetchTile();
                     if (fetched.userBitmap) {
                         colorBitmap = fetched.colorBitmap || colorBitmap;
                         userBitmap = fetched.userBitmap;
-                        deltas = fetched.deltas || deltas;
+                        deltas = null;
                     }
                 } catch (err) {
                     console.warn(`[Region Screenshot] Could not load ownership data for tile ${tileKey}:`, err);
                 }
             }
 
-            if (!colorBitmap) continue;
+            if (!colorBitmap) return;
 
             // ---- Compute overlapping region in tile local coords ----
             const tileMinX = Math.max(minX, tileX);
@@ -941,7 +958,7 @@
 
             const regionW = tileMaxX - tileMinX + 1;
             const regionH = tileMaxY - tileMinY + 1;
-            if (regionW <= 0 || regionH <= 0) continue;
+            if (regionW <= 0 || regionH <= 0) return;
 
             const localStartX = tileMinX - tileX;
             const localStartY = tileMinY - tileY;
@@ -1032,38 +1049,30 @@
     }
 
     // ---- API tile fetch (fallback when not cached) ----
-    async function fetchTileColorBitmap(tileX, tileY) {
-        const response = await fetch('https://geopixels.net/GetPixelsCached', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ Tiles: [{ x: tileX, y: tileY, timestamp: 0 }] }),
-        });
+    async function fetchTileColorBitmap(tileX, tileY, eventId) {
+        const tileInfo = await gppFetchLayerTileInfo(tileX, tileY, eventId);
+        if (!tileInfo) return { colorBitmap: null, userBitmap: null };
 
-        if (!response.ok) throw new Error(`API returned ${response.status}`);
-
-        const data = await response.json();
-        const tileKey = `tile_${tileX}_${tileY}`;
-        const tileInfo = data.Tiles && data.Tiles[tileKey];
-
-        if (!tileInfo) return { colorBitmap: null, userBitmap: null, deltas: null };
-
-        // Full tile with WebP
-        if (tileInfo.Type === 'full' && tileInfo.ColorWebP) {
-            const colorBitmap = await decodeWebP(tileInfo.ColorWebP);
-            const userBitmap = tileInfo.UserWebP ? await decodeWebP(tileInfo.UserWebP) : null;
-            // Process any bundled deltas
-            const deltas = buildDeltasFromRaw(tileInfo.Deltas || []);
-            return { colorBitmap, userBitmap, deltas };
+        // Full/empty responses carry newest-first edits. Delta responses carry
+        // chronological edits. Reconstruct the same pair of bitmaps as the site.
+        const deltas = tileInfo.Type === 'delta' ? tileInfo.Pixels : tileInfo.Deltas?.slice().reverse();
+        async function readChannel(webp, applyDeltas) {
+            const base = webp ? await decodeWebP(webp) : null;
+            if (!deltas?.length) return base;
+            try {
+                return await applyDeltas(deltas, tileX, tileY, base);
+            } finally {
+                base?.close();
+            }
         }
-
-        // Delta-only tile — build a small bitmap from the delta array
-        if (tileInfo.Pixels && tileInfo.Pixels.length > 0) {
-            const colorBitmap = await buildColorBitmapFromDeltas(tileInfo.Pixels, tileX, tileY);
-            const userBitmap = await buildUserBitmapFromDeltas(tileInfo.Pixels, tileX, tileY);
-            return { colorBitmap, userBitmap, deltas: null };
+        const colorBitmap = await readChannel(tileInfo.ColorWebP, buildColorBitmapFromDeltas);
+        try {
+            const userBitmap = await readChannel(tileInfo.UserWebP, buildUserBitmapFromDeltas);
+            return { colorBitmap, userBitmap };
+        } catch (err) {
+            colorBitmap?.close();
+            throw err;
         }
-
-        return { colorBitmap: null, userBitmap: null, deltas: null };
     }
 
     async function decodeWebP(base64Data) {
@@ -1075,29 +1084,15 @@
         });
     }
 
-    function buildDeltasFromRaw(rawDeltas) {
-        return rawDeltas.map(p => {
-            const [gridX, gridY, color, userId] = p;
-            if (color === -1) return { gridX, gridY, color: null, userId: null };
-            const r = (color >> 16) & 0xff;
-            const g = (color >> 8) & 0xff;
-            const b = color & 0xff;
-            return {
-                gridX,
-                gridY,
-                color: `rgb(${r},${g},${b})`,
-                userId: userId !== undefined && userId !== null && Number.isInteger(Number(userId))
-                    ? Number(userId)
-                    : null,
-            };
-        });
-    }
-
-    async function buildColorBitmapFromDeltas(rawDeltas, tileX, tileY) {
+    async function buildColorBitmapFromDeltas(rawDeltas, tileX, tileY, base) {
         const canvas = new OffscreenCanvas(TILE_SIZE, TILE_SIZE);
         const ctx = canvas.getContext('2d');
+        if (base) ctx.drawImage(base, 0, 0);
         for (const [gridX, gridY, color] of rawDeltas) {
-            if (color === -1) continue;
+            if (color === -1 || color == null) {
+                ctx.clearRect(gridX - tileX, gridY - tileY, 1, 1);
+                continue;
+            }
             const r = (color >> 16) & 0xff;
             const g = (color >> 8) & 0xff;
             const b = color & 0xff;
@@ -1107,11 +1102,13 @@
         return createImageBitmap(canvas);
     }
 
-    async function buildUserBitmapFromDeltas(rawDeltas, tileX, tileY) {
+    async function buildUserBitmapFromDeltas(rawDeltas, tileX, tileY, base) {
         const canvas = new OffscreenCanvas(TILE_SIZE, TILE_SIZE);
         const ctx = canvas.getContext('2d');
-        for (const [gridX, gridY, color, userId] of rawDeltas) {
-            if (color === -1 || userId === undefined || userId === null ||
+        if (base) ctx.drawImage(base, 0, 0);
+        for (const [gridX, gridY, , userId] of rawDeltas) {
+            // The site records the eraser as the latest owner too.
+            if (userId === undefined || userId === null ||
                 !Number.isInteger(Number(userId))) continue;
             const r = (Number(userId) >> 16) & 0xff;
             const g = (Number(userId) >> 8) & 0xff;
@@ -1728,12 +1725,13 @@
         }
     }
 
-    async function silentDownload(bounds) {
+    async function silentDownload(bounds, eventId) {
         const width = bounds.maxX - bounds.minX + 1;
         const height = bounds.maxY - bounds.minY + 1;
         if (width < 2 || height < 2 || width * height > MAX_REGION_PIXELS) return;
         try {
-            const canvas = await renderRegionToCanvas(bounds, () => {});
+            // An event commit can finish before its display cache catches up.
+            const canvas = await renderRegionToCanvas(bounds, null, eventId, !eventId);
             const backgroundPref = loadBackgroundPreference();
             const exportCanvas = composeCanvasWithBackground(canvas, backgroundPref.mode, backgroundPref.color);
             // isUserGesture=false -- triggered by a paint event, not a

@@ -13,11 +13,11 @@
     //  (generateUserViewBitmap in js/index.js), so per-pixel attribution is
     //  fully available client-side with no extra requests.
     //
-    //  Where we hook: pixelTileLayer.setTile(tileKey, source, corners) is the
+    //  Where we hook: each visible PixelTileLayer.setTile(tileKey, source, corners) is the
     //  single choke point through which EVERY tile texture reaches the GPU --
     //  normal renders, the site's user-ownership view, and hole re-application
     //  after an erase all funnel through it (js/pixel-tile-layer.js). Patching
-    //  that one instance method catches every path without touching the site's
+    //  each instance catches every path without touching the site's
     //  render loop, and -- critically -- we never write back into
     //  tileImageCache, so colorBitmap/userBitmap stay pristine ground truth for
     //  Ghost++ scanning and the native pixel inspector.
@@ -138,11 +138,12 @@ window.${BRIDGE_FLAG} = true;
 // rebuild exactly like a tile with nobody blocked.
 var state = { users: new Map(), patched: false, lastInspected: null };
 
-// tileKey -> { bmp, ids:Set }  keyed on the userBitmap OBJECT, never the tile
-// key: index.js rebuilds cache entries with {...currentEntry, colorBitmap},
-// which would carry a stale index forward. Identity comparison survives that.
-var idIndex = new Map();
-var ownerDataIndex = new Map();
+// The site replaces ownership bitmaps on sync and destroys hidden event
+// layers. Weak keys keep equal tile coordinates on different layers separate
+// and release decoded data along with the bitmap that supplied it.
+var idIndex = new WeakMap();
+var ownerDataIndex = new WeakMap();
+var patchedLayers = new WeakSet();
 
 // Shared scratch canvases. setTile() uploads synchronously via texImage2D
 // before returning, so a single pair can never be observed mid-reuse.
@@ -180,17 +181,17 @@ function userIdsIn(ub, w, h) {
     return ids;
 }
 
-function ownerDataFor(tileKey, ub) {
-    var cached = ownerDataIndex.get(tileKey);
-    if (cached && cached.bmp === ub) return cached;
+function ownerDataFor(ub) {
+    var cached = ownerDataIndex.get(ub);
+    if (cached) return cached;
     try {
         var w = ub.width | 0, h = ub.height | 0;
         if (!w || !h) return null;
         scratch(w, h);
         uCtx.drawImage(ub, 0, 0);
         var data = uCtx.getImageData(0, 0, w, h).data;
-        var next = { bmp: ub, width: w, height: h, data: data };
-        ownerDataIndex.set(tileKey, next);
+        var next = { width: w, height: h, data: data };
+        ownerDataIndex.set(ub, next);
         return next;
     } catch (e) { return null; }
 }
@@ -199,7 +200,13 @@ function blockedQueuedPixels() {
     var result = { count: 0, users: [], unavailable: 0 };
     if (state.users.size === 0) return result;
     if (typeof queuedPixels === 'undefined' || !queuedPixels || typeof queuedPixels.keys !== 'function') return result;
-    if (typeof tileImageCache === 'undefined' || !tileImageCache) return result;
+    var cache;
+    if (typeof getPaintTarget === 'function') {
+        var target = getPaintTarget();
+        cache = target && target.cache;
+    } else if (typeof tileImageCache !== 'undefined') {
+        cache = tileImageCache;
+    }
 
     var seenUsers = new Set();
     var keys = Array.from(queuedPixels.keys());
@@ -217,13 +224,13 @@ function blockedQueuedPixels() {
         var tileX = Math.floor(gridX / tileSize) * tileSize;
         var tileY = Math.floor(gridY / tileSize) * tileSize;
         var tileKey = tileX + ',' + tileY;
-        var entry = tileImageCache.get(tileKey);
+        var entry = cache && cache.get(tileKey);
         if (!entry || !entry.userBitmap) {
             result.unavailable++;
             continue;
         }
 
-        var owner = ownerDataFor(tileKey, entry.userBitmap);
+        var owner = ownerDataFor(entry.userBitmap);
         var localX = gridX - tileX;
         var localY = gridY - tileY;
         if (!owner || localX < 0 || localY < 0 || localX >= owner.width || localY >= owner.height) {
@@ -245,28 +252,26 @@ function blockedQueuedPixels() {
     return result;
 }
 
-function filterTile(tileKey, source) {
+function filterTile(cache, tileKey, source) {
     if (state.users.size === 0) return source;
-    if (typeof tileImageCache === 'undefined' || !tileImageCache) return source;
 
-    var entry = tileImageCache.get(tileKey);
+    var entry = cache.get(tileKey);
     if (!entry || !entry.userBitmap || !source) return source;
 
     var ub = entry.userBitmap;
     var w = source.width | 0, h = source.height | 0;
     if (!w || !h || ub.width !== w || ub.height !== h) return source;
 
-    var idx = idIndex.get(tileKey);
-    if (!idx || idx.bmp !== ub) {
-        var ids = userIdsIn(ub, w, h);
+    var ids = idIndex.get(ub);
+    if (!ids) {
+        ids = userIdsIn(ub, w, h);
         if (!ids) return source;
-        idx = { bmp: ub, ids: ids };
-        idIndex.set(tileKey, idx);
+        idIndex.set(ub, ids);
     }
 
     // Most tiles contain nobody faded -- skip the rebuild entirely.
     var hit = false;
-    state.users.forEach(function (_alpha, id) { if (idx.ids.has(id)) hit = true; });
+    state.users.forEach(function (_alpha, id) { if (ids.has(id)) hit = true; });
     if (!hit) return source;
 
     try {
@@ -302,20 +307,36 @@ function filterTile(tileKey, source) {
     }
 }
 
-function patchLayer() {
-    if (state.patched) return true;
-    if (typeof pixelTileLayer === 'undefined' || !pixelTileLayer) return false;
-    if (typeof pixelTileLayer.setTile !== 'function') return false;
-
-    var orig = pixelTileLayer.setTile;
-    pixelTileLayer.setTile = function (tileKey, source, corners) {
+function patchLayer(layer, cache) {
+    if (!layer || !cache || typeof layer.setTile !== 'function' || patchedLayers.has(layer)) return;
+    var orig = layer.setTile;
+    layer.setTile = function (tileKey, source, corners) {
         var use = source;
-        try { use = filterTile(tileKey, source); } catch (e) { use = source; }
+        try { use = filterTile(cache, tileKey, source); } catch (e) { use = source; }
         return orig.call(this, tileKey, use, corners);
     };
-    pixelTileLayer.setTile.__gpcBlockedUsersOriginal = orig;
-    state.patched = true;
-    return true;
+    layer.setTile.__gpcBlockedUsersOriginal = orig;
+    patchedLayers.add(layer);
+}
+
+function patchLayers() {
+    if (typeof eventLayers !== 'undefined') {
+        eventLayers.forEach(function (event) { patchLayer(event.layer, event.cache); });
+    }
+    if (typeof pixelTileLayer !== 'undefined' && typeof tileImageCache !== 'undefined') {
+        patchLayer(pixelTileLayer, tileImageCache);
+        state.patched = patchedLayers.has(pixelTileLayer);
+    }
+    return state.patched;
+}
+
+if (typeof reconcileEventLayers === 'function') {
+    var originalReconcile = reconcileEventLayers;
+    window.reconcileEventLayers = function () {
+        var result = originalReconcile.apply(this, arguments);
+        patchLayers();
+        return result;
+    };
 }
 
 // Re-render exactly the way the site re-renders itself after punching holes
@@ -325,6 +346,11 @@ function patchLayer() {
 // that the site closes as soon as the upload returns.
 function refresh() {
     try {
+        if (typeof eventLayers !== 'undefined') {
+            eventLayers.forEach(function (event) {
+                event.texState.forEach(function (s) { if (s) s.timestamp = -1; });
+            });
+        }
         if (typeof tileTextureState !== 'undefined' && tileTextureState) {
             tileTextureState.forEach(function (s) { if (s) s.timestamp = -1; });
         }
@@ -378,7 +404,7 @@ window.__gpcBlockedUsers = {
             next.set(id, a < 0 ? 0 : a);
         });
         state.users = next;
-        patchLayer();
+        patchLayers();
         refresh();
     },
     // Region Screenshot uses the same already-composed alpha values for its
@@ -400,15 +426,21 @@ window.__gpcBlockedUsers = {
     },
     lastInspected: function () { return state.lastInspected; },
     stats: function () {
-        return { patched: state.patched, faded: state.users.size, indexedTiles: idIndex.size };
+        var indexedTiles = 0;
+        function count(cache) {
+            cache.forEach(function (tile) { if (idIndex.has(tile.userBitmap)) indexedTiles++; });
+        }
+        if (typeof tileImageCache !== 'undefined' && tileImageCache) count(tileImageCache);
+        if (typeof eventLayers !== 'undefined') eventLayers.forEach(function (event) { count(event.cache); });
+        return { patched: state.patched, faded: state.users.size, indexedTiles: indexedTiles };
     }
 };
 
 // pixelTileLayer is built during map load, so it may not exist yet.
-if (!patchLayer()) {
+if (!patchLayers()) {
     var tries = 0;
     var timer = setInterval(function () {
-        if (patchLayer() || ++tries > 120) clearInterval(timer);
+        if (patchLayers() || ++tries > 120) clearInterval(timer);
     }, 250);
 }
 })();`;
@@ -437,8 +469,8 @@ if (!patchLayer()) {
 
     // ── pre-paint warning ───────────────────────────────────────
     // The native Paint button uses an inline onclick="placePixels()", so a
-    // normal bubble listener would run too late. Capture the click (and the
-    // native N shortcut) before the page handler, then call the real page
+    // normal bubble listener would run too late. Capture either paint button
+    // before the page handler, then call the real page
     // function only after the user confirms.
     const PAINT_WARNING_ID = 'gpp-blocked-paint-warning';
     let paintWarningOpen = false;
@@ -505,25 +537,12 @@ if (!patchLayer()) {
         cancel.focus();
     }
 
-    function isEditablePaintTarget(target) {
-        return !!(target && (
-            target.tagName === 'INPUT' ||
-            target.tagName === 'TEXTAREA' ||
-            target.isContentEditable
-        ));
-    }
-
     function guardPaintEvent(event) {
-        if (event.type === 'click') {
-            const target = event.target;
-            const button = target && typeof target.closest === 'function'
-                ? target.closest('#commitBtn')
-                : null;
-            if (!button || button.disabled) return;
-        } else {
-            if (event.repeat || event.key.toLowerCase() !== 'n' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-            if (isEditablePaintTarget(event.target)) return;
-        }
+        const target = event.target;
+        const button = target && typeof target.closest === 'function'
+            ? target.closest('#commitBtn, #commitBtnMobile')
+            : null;
+        if (!button || button.disabled) return;
 
         const bridge = _pw.__gpcBlockedUsers;
         if (!bridge || typeof bridge.getBlockedQueuedPixels !== 'function' || typeof bridge.commitPaint !== 'function') return;
@@ -549,7 +568,6 @@ if (!patchLayer()) {
         if (paintGuardInstalled) return;
         paintGuardInstalled = true;
         document.addEventListener('click', guardPaintEvent, true);
-        document.addEventListener('keydown', guardPaintEvent, true);
     }
 
     // ── name resolution ──────────────────────────────────────────

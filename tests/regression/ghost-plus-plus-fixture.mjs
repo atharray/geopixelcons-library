@@ -885,6 +885,50 @@ function buildDriverScript() {
     L.push('    return "concurrent gppScanTemplate() calls: one ran to completion (ok=true), the other was refused as busy (no second concurrent scan); scanSummary shape matches the documented contract; total=" + summary.total + " correct=" + summary.correct + " wrong=" + summary.wrong + " missing=" + summary.missing + " unknown=" + summary.unknown;');
     L.push('  });');
     L.push('');
+    L.push(`  await step("scan.selected-event-layer", async function() {
+        const subject = {
+            width: 1, height: 1, position: { gridX: 0, gridY: 0 },
+            palette: [0xff0000], indices: [0], counts: [1], mask: [1], indexType: "u8"
+        };
+        const canvas = new OffscreenCanvas(1, 1);
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ff0000";
+        ctx.fillRect(0, 0, 1, 1);
+        const colorBitmap = canvas.transferToImageBitmap();
+        ctx.fillStyle = "#000007";
+        ctx.fillRect(0, 0, 1, 1);
+        const userBitmap = canvas.transferToImageBitmap();
+        const cache = new Map([["0,0", { colorBitmap, userBitmap }]]);
+        const oldFetch = window.fetch;
+        try {
+            window.eventLayers = new Map([[42, { cache }]]);
+            window.getSelectedEventId = () => 42;
+            const pending = gppScanRunInternal(subject);
+            window.getSelectedEventId = () => null;
+            const scan = await pending;
+            if (scan.eventId !== 42 || scan.correct !== 1) throw new Error("scan lost its original event target");
+            const counts = await gppContribComputeCounts(subject, {}, () => {});
+            if (counts.users.get(7)?.correct !== 1) throw new Error("contributions used the wrong layer");
+            cache.clear();
+            let fetchedEvent = false;
+            window.fetch = async (url, options) => {
+                const body = JSON.parse(options.body);
+                fetchedEvent = url.endsWith("/GetPixelsCachedEvent") && body.EventId === 42;
+                return { ok: true, json: async () => ({ Tiles: { tile_0_0: { Type: "empty", Deltas: [[0,0,0,9], [0,0,0,8]] } } }) };
+            };
+            const fetched = await gppContribComputeCounts(subject, {}, () => {});
+            if (!fetchedEvent || fetched.users.get(9)?.correct !== 1) throw new Error("event tile fallback lost the latest owner");
+            window.getSelectedEventId = () => 42;
+            if ((await gppScanRunInternal(subject)).unknown !== 1) throw new Error("missing event tile fell back to World");
+        } finally {
+            window.fetch = oldFetch;
+            delete window.getSelectedEventId;
+            delete window.eventLayers;
+            colorBitmap.close();
+            userBitmap.close();
+        }
+        return "scan and contributor lookup retain the original paint target across layer switches and eviction";
+    });`);
     // ---- item scan.per-template-busy-state ----
     // Regression guard for the "Scan button stuck on Scanning… after
     // template swap" bug: gppScanRunning is a single GLOBAL flag by design
@@ -3616,6 +3660,20 @@ function buildDriverScript() {
     L.push('    previewCanvas.click();');
     L.push('    var placeholderReady = await waitFor(function() { var group = document.getElementById("gpc-pmo-placeholder-group"); return group && !group.classList.contains("gpc-hidden"); }, 5000);');
     L.push('    if (!placeholderReady) throw new Error("Painting Menu Overhaul placeholder mode did not open");');
+    // GeoPixels moves only the native palette into its mobile drawer at the breakpoint.
+    L.push(`    const nativeGrid = bottom.querySelector(".control-container-colors");
+    const originalHost = nativeGrid.parentElement;
+    const drawer = document.createElement("div");
+    bottom.append(drawer);
+    for (const host of [drawer, originalHost, drawer, originalHost]) {
+        host.append(nativeGrid);
+        const followed = await waitFor(() =>
+            nativeGrid.previousElementSibling?.matches(".gpc-pmo-controls-row") &&
+            nativeGrid.nextElementSibling?.matches(".gpc-pmo-palette-wrap") &&
+            document.getElementById("gpc-pmo-placeholder-group")?.parentElement === host, 1000);
+        if (!followed) throw new Error("Painting Menu Overhaul did not follow the native palette between panels");
+    }
+    drawer.remove();`);
     L.push('    var uploadPanel = document.getElementById("gpc-pmo-upload-panel");');
     L.push('    scaleTab.click();');
     L.push('    var scaleInput = document.getElementById("gpc-pmc-ui-scale");');

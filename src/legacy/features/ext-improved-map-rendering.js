@@ -259,6 +259,8 @@
     function restore(reason) {
         var m = getMap(), layer = getLayer(), cache = getCache();
         if (!m || !layer || !cache) return false;
+        // Hiding World in the layer picker frees its textures but retains the cache.
+        if (typeof isBaseLayerVisible === 'function' && !isBaseLayerVisible()) return false;
         if (cache.size === 0) return false;           // nothing in memory to bring back
         var threshold = getThreshold();
         var zoom = m.getZoom();
