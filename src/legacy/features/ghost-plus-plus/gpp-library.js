@@ -1002,6 +1002,16 @@
         await Promise.all(list.map(t => gppState.persistTemplateState(t)));
     }
 
+    function gppAddLastLayerBadge(label, template) {
+        if (!/christmas/i.test(template.lastPaintLayer || '')) return;
+        const badge = document.createElement('span');
+        badge.textContent = '🎄 ';
+        badge.title = 'Last placed on ' + template.lastPaintLayer;
+        badge.setAttribute('role', 'img');
+        badge.setAttribute('aria-label', badge.title);
+        label.prepend(badge);
+    }
+
     function gppLibraryBuildManageRow(template, ctx) {
         const row = document.createElement('div');
         row.className = 'gpp-lib-row';
@@ -1085,6 +1095,7 @@
         dimsEl.className = 'gpp-lib-row-dims';
         dimsEl.textContent = template.width + '×' + template.height + (template.position ? '' : ' · unplaced');
         meta.appendChild(nameEl);
+        gppAddLastLayerBadge(dimsEl, template);
         meta.appendChild(dimsEl);
         row.appendChild(meta);
 
@@ -1261,6 +1272,7 @@
         const nameEl = document.createElement('div');
         nameEl.className = 'gpp-lib-manage-grid-name';
         nameEl.textContent = template.name || 'Untitled template';
+        gppAddLastLayerBadge(nameEl, template);
         card.appendChild(nameEl);
 
         // Click anywhere on the card (outside the corner buttons, which

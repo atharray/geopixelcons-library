@@ -206,6 +206,7 @@
                     // explicit Unset silently resurrect the decoded position
                     // on the next reload, since null/undefined are equally
                     // falsy but mean very different things here.
+                    lastPaintLayer: state.lastPaintLayer || null,
                     position: ('position' in state) ? state.position : (decoded.position || null),
                     opacity: typeof state.opacity === 'number' ? state.opacity : 1,
                     locked: !!state.locked,
@@ -247,6 +248,7 @@
                 poorMatchPixelCount: core.poorMatchPixelCount,
                 sourceBlob: core.sourceBlob || null,
                 mask: state.mask ? new Uint32Array(state.mask) : core2.makeFullMask(core.palette.length, core.counts),
+                lastPaintLayer: state.lastPaintLayer || null,
                 position: state.position || null,
                 // No separate "visible" flag — opacity<=0 IS hidden, opacity>0
                 // IS visible; a single mechanism, not two (see gpp-library.js's
@@ -313,6 +315,7 @@
             id: template.id,
             name: template.name,
             position: template.position,
+            lastPaintLayer: template.lastPaintLayer || null,
             opacity: template.opacity,
             locked: template.locked,
             groupNoise: !!template.groupNoise,
@@ -780,6 +783,7 @@
             template.opacity = supersedes.opacity;
             template.locked = supersedes.locked;
             template.groupNoise = supersedes.groupNoise;
+            template.lastPaintLayer = supersedes.lastPaintLayer;
             template.position = supersedes.position || template.position;
             template.mask = supersedes.mask;
         }
@@ -900,6 +904,7 @@
             template.opacity = supersedes.opacity;
             template.locked = supersedes.locked;
             template.groupNoise = supersedes.groupNoise;
+            template.lastPaintLayer = supersedes.lastPaintLayer;
             template.position = supersedes.position || template.position;
             template.mask = supersedes.mask;
         }

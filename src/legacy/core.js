@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.20.1';
+    const VERSION = '2.21.0';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1565,6 +1565,11 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.21.0',
+            date: '2026-12-05',
+            items: [{ type: 'added', text: 'Manage Templates shows a Christmas tree for templates last placed on the Christmas paint layer.' }]
+        },
         {
             version: '2.20.1',
             date: '2026-12-01',

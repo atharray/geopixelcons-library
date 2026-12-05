@@ -670,6 +670,32 @@ function buildDriverScript() {
     L.push('    return "ingest path=" + (usedFallback ? "main-thread fallback" : "Worker") + "; indexType=u8 palette=2 opaquePixelCount=3; wrote to the shared GP_Ghost_History store (id=" + template.id + ") with exactly 1 matching state record and no private core record";');
     L.push('  });');
     L.push('');
+    L.push(`  await step("placement.last-paint-layer", async function () {
+        const subject = { ...template };
+        const ctx = { selectedIds: new Set() };
+        const check = (item, expected) => {
+            for (const build of [gppLibraryBuildManageRow, gppLibraryBuildManageGridCard]) {
+                const badge = build(item, ctx).querySelector('[aria-label="Last placed on Christmas 2026"]');
+                if (!!badge !== expected) throw new Error("incorrect badge in " + build.name);
+            }
+        };
+        const reload = async () => (await gppLoadTemplateLibrary()).find(t => t.id === subject.id);
+        try {
+            check(subject, false);
+            window.getSelectedEventId = () => 42;
+            window.getEventById = () => ({name: "Christmas 2026"});
+            await gppShortcutCommitPosition(subject, 7, 8);
+            window.getSelectedEventId = () => null;
+            check(await reload(), true);
+            await gppShortcutCommitPosition(subject, 7, 8);
+            check(await reload(), false);
+        } finally {
+            delete window.getEventById;
+            delete window.getSelectedEventId;
+            await gppState.persistTemplateState(template);
+        }
+        return "last placement survives reload and clears in both Manage views on World placement";
+    });`);
     // ---- item c ----
     L.push('  await step("c", async function() {');
     L.push('    var beforeCount = gppState.templates.length;');

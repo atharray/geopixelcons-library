@@ -1,4 +1,4 @@
-/* GeoPixelcons Library v2.20.0 - readable release bundle */
+/* GeoPixelcons Library v2.20.1 - readable release bundle */
 /* The legacy program is intentionally evaluated only when the shell calls boot(). */
 var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const LIBRARY_VERSION = '2.20.1'; // x-release-please-version
@@ -14,7 +14,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 (function () {
     'use strict';
 
-    const VERSION = '2.20.1';
+    const VERSION = '2.21.0';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1577,6 +1577,11 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.21.0',
+            date: '2026-12-05',
+            items: [{ type: 'added', text: 'Manage Templates shows a Christmas tree for templates last placed on the Christmas paint layer.' }]
+        },
         {
             version: '2.20.1',
             date: '2026-12-01',
@@ -4713,6 +4718,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                     // explicit Unset silently resurrect the decoded position
                     // on the next reload, since null/undefined are equally
                     // falsy but mean very different things here.
+                    lastPaintLayer: state.lastPaintLayer || null,
                     position: ('position' in state) ? state.position : (decoded.position || null),
                     opacity: typeof state.opacity === 'number' ? state.opacity : 1,
                     locked: !!state.locked,
@@ -4754,6 +4760,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 poorMatchPixelCount: core.poorMatchPixelCount,
                 sourceBlob: core.sourceBlob || null,
                 mask: state.mask ? new Uint32Array(state.mask) : core2.makeFullMask(core.palette.length, core.counts),
+                lastPaintLayer: state.lastPaintLayer || null,
                 position: state.position || null,
                 // No separate "visible" flag — opacity<=0 IS hidden, opacity>0
                 // IS visible; a single mechanism, not two (see gpp-library.js's
@@ -4820,6 +4827,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             id: template.id,
             name: template.name,
             position: template.position,
+            lastPaintLayer: template.lastPaintLayer || null,
             opacity: template.opacity,
             locked: template.locked,
             groupNoise: !!template.groupNoise,
@@ -5287,6 +5295,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             template.opacity = supersedes.opacity;
             template.locked = supersedes.locked;
             template.groupNoise = supersedes.groupNoise;
+            template.lastPaintLayer = supersedes.lastPaintLayer;
             template.position = supersedes.position || template.position;
             template.mask = supersedes.mask;
         }
@@ -5407,6 +5416,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             template.opacity = supersedes.opacity;
             template.locked = supersedes.locked;
             template.groupNoise = supersedes.groupNoise;
+            template.lastPaintLayer = supersedes.lastPaintLayer;
             template.position = supersedes.position || template.position;
             template.mask = supersedes.mask;
         }
@@ -9822,7 +9832,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         async function commitPosition(gridX, gridY) {
             if (gppIsPositionLocked(template)) return;
             if (!Number.isFinite(gridX) || !Number.isFinite(gridY)) return;
-            template.position = { gridX: Math.round(gridX), gridY: Math.round(gridY) };
+            gppSetPlacedPosition(template, gridX, gridY);
             await gppState.persistTemplateState(template);
             gppNotifyRendererSchedule();
             onChange();
@@ -9987,10 +9997,20 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // rather than shared because that one is a closure over a specific
     // render call's `template`/`onChange`/`setStatus`, none of which a
     // global, render-independent keydown listener has access to.
+    function gppSetPlacedPosition(template, gridX, gridY) {
+        template.position = { gridX: Math.round(gridX), gridY: Math.round(gridY) };
+        const eventId = gppReadScanEventId();
+        const eventName = eventId && Number.isSafeInteger(eventId)
+            ? gppEvalPageExpr('getEventById(' + eventId + ')?.name')
+            : null;
+        const selected = document.querySelector('#paintLayerOptions [aria-checked="true"], #paintLayerOptionsMobile [aria-checked="true"]');
+        template.lastPaintLayer = eventName || selected?.textContent.trim() || null;
+    }
+
     async function gppShortcutCommitPosition(template, gridX, gridY) {
         if (!template || gppIsPositionLocked(template)) return;
         if (!Number.isFinite(gridX) || !Number.isFinite(gridY)) return;
-        template.position = { gridX: Math.round(gridX), gridY: Math.round(gridY) };
+        gppSetPlacedPosition(template, gridX, gridY);
         await gppState.persistTemplateState(template);
         gppNotifyRendererSchedule();
         gppRequestUiRefresh();
@@ -14871,6 +14891,16 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         await Promise.all(list.map(t => gppState.persistTemplateState(t)));
     }
 
+    function gppAddLastLayerBadge(label, template) {
+        if (!/christmas/i.test(template.lastPaintLayer || '')) return;
+        const badge = document.createElement('span');
+        badge.textContent = '🎄 ';
+        badge.title = 'Last placed on ' + template.lastPaintLayer;
+        badge.setAttribute('role', 'img');
+        badge.setAttribute('aria-label', badge.title);
+        label.prepend(badge);
+    }
+
     function gppLibraryBuildManageRow(template, ctx) {
         const row = document.createElement('div');
         row.className = 'gpp-lib-row';
@@ -14954,6 +14984,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         dimsEl.className = 'gpp-lib-row-dims';
         dimsEl.textContent = template.width + '×' + template.height + (template.position ? '' : ' · unplaced');
         meta.appendChild(nameEl);
+        gppAddLastLayerBadge(dimsEl, template);
         meta.appendChild(dimsEl);
         row.appendChild(meta);
 
@@ -15130,6 +15161,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const nameEl = document.createElement('div');
         nameEl.className = 'gpp-lib-manage-grid-name';
         nameEl.textContent = template.name || 'Untitled template';
+        gppAddLastLayerBadge(nameEl, template);
         card.appendChild(nameEl);
 
         // Click anywhere on the card (outside the corner buttons, which
