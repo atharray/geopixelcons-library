@@ -51,7 +51,7 @@
         { name: 'Deprecated', keys: ['ghostPaletteSearch', 'ghostTemplateManager'] },
     ];
 
-    const DEFAULT_SETTINGS = { useEmojiIcon: false, compactPaintOverflow: true, disableGroupNoise: false, startShiftLock: false, startInspectMode: false, smoothZoomButtons: false, enableDebug: false, modernizeGhostPaletteBtns: false, rememberGhostModalPos: false, mobilePaintingManualPalette: false, controlsUiScale: 100, improvedMapRenderingTileRadius: 2, improvedMapRenderingMaxCacheGB: 2, keybinds: { openSettings: { key: 'P', ctrl: true, shift: true }, mapMovementLock: { key: 'L', ctrl: true, shift: true } } };
+    const DEFAULT_SETTINGS = { useEmojiIcon: false, compactPaintOverflow: true, hideMobilePaintTools: false, disableGroupNoise: false, startShiftLock: false, startInspectMode: false, smoothZoomButtons: false, enableDebug: false, modernizeGhostPaletteBtns: false, rememberGhostModalPos: false, mobilePaintingManualPalette: false, controlsUiScale: 100, improvedMapRenderingTileRadius: 2, improvedMapRenderingMaxCacheGB: 2, keybinds: { openSettings: { key: 'P', ctrl: true, shift: true }, mapMovementLock: { key: 'L', ctrl: true, shift: true } } };
     FEATURE_LIST.forEach(f => DEFAULT_SETTINGS[f.key] = true);
     // Ghost++ deliberately opts out of the blanket "every feature defaults on" rule above:
     // it wholesale replaces the native ghost-image tool, which is too large a UX change to
@@ -92,6 +92,25 @@
     }
 
     const _settings = loadSettings();
+
+    function applyMobilePaintToolsSetting() {
+        const id = 'gpc-hide-mobile-paint-tools';
+        const existing = document.getElementById(id);
+        if (!_settings.hidePaintMenu || !_settings.hideMobilePaintTools) {
+            existing?.remove();
+            return;
+        }
+        if (existing) return;
+        const style = document.createElement('style');
+        style.id = id;
+        style.textContent = `
+            #mobilePanel :is(#togglePrimaryModeBtn_Bottom, #toggleEyedropper_Bottom, #toggleBrushModeBtn_Bottom, #shiftLockBtn_Bottom),
+            #mobilePanel #togglePrimaryModeBtn_Bottom + span[aria-hidden="true"] { display: none !important; }
+        `;
+        document.head.appendChild(style);
+    }
+    applyMobilePaintToolsSetting();
+
     // Assigned by features/controls-scale.js later in the assembled IIFE.
     // The dropdown's click handler runs only after every feature has loaded.
     let gpcControlsScale = null;
@@ -772,6 +791,30 @@
         });
 
         const deprecatedSection = extensionCategoryPanels.get('Deprecated');
+
+        const paintControlsRow = extensionRowsByKey.get('hidePaintMenu');
+        const paintControlsSwitch = paintControlsRow.querySelector('input');
+        paintControlsRow.style.flexWrap = 'wrap';
+        const mobileToolsLabel = document.createElement('label');
+        mobileToolsLabel.style.cssText = 'flex-basis:100%;align-items:center;gap:8px;margin-top:8px;font-size:13px;cursor:pointer;';
+        const mobileToolsInput = document.createElement('input');
+        mobileToolsInput.type = 'checkbox';
+        mobileToolsInput.checked = _settings.hideMobilePaintTools;
+        mobileToolsLabel.append(mobileToolsInput, 'Hide extra buttons in the mobile paint bar');
+        mobileToolsLabel.title = 'Hide Inspect, Eyedropper, Brush/Erase and Shift Lock in the bottom row.';
+        paintControlsRow.appendChild(mobileToolsLabel);
+        function syncMobileToolsOption() {
+            mobileToolsLabel.style.display = paintControlsSwitch.checked ? 'flex' : 'none';
+            applyMobilePaintToolsSetting();
+        }
+        mobileToolsInput.addEventListener('change', () => {
+            _settings.hideMobilePaintTools = mobileToolsInput.checked;
+            saveSettings(_settings);
+            applyMobilePaintToolsSetting();
+        });
+        paintControlsSwitch.addEventListener('change', syncMobileToolsOption);
+        syncMobileToolsOption();
+
 
         // Improved Map Rendering sub-settings. They live INSIDE the same row
         // div as the feature's toggle, directly below it, and are only shown
@@ -1569,6 +1612,7 @@
             version: '2.21.0',
             date: '2026-12-05',
             items: [
+                { type: 'added', extensions: ['Paint Menu Controls'], text: 'Give the Paint button more room on your phone. In Paint Menu Controls, turn on “Hide extra buttons in the mobile paint bar”.' },
                 { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Switch templates and Ghost++ switches to the saved paint layer for you. A 🎄 in Manage Templates marks templates last placed on Christmas.' },
                 { type: 'added', text: 'After each update, a popup shows you what’s new. You’ll see it once. To skip future popups, check the box at the bottom.' },
                 { type: 'changed', text: 'Open Changelog to catch up on the past three months. The tags tell you which extensions changed. For older notes, choose “All releases on GitHub.”' },
