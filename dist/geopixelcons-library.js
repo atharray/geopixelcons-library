@@ -1580,7 +1580,11 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         {
             version: '2.21.0',
             date: '2026-12-05',
-            items: [{ type: 'added', text: 'Manage Templates shows a Christmas tree for templates last placed on the Christmas paint layer.' }]
+            items: [
+                { type: 'added', text: 'Manage Templates shows a Christmas tree for templates last placed on the Christmas paint layer.' },
+                { type: 'added', text: 'Update announcements show the latest release notes once per version. You can turn off future announcements in the popup.' },
+                { type: 'changed', text: 'Changelog shows the last three months of updates and links to older releases on GitHub.' },
+            ]
         },
         {
             version: '2.20.1',
@@ -1673,850 +1677,39 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 { type: 'added', text: 'Improved Map Rendering: Max tile cache (GB) setting evicts the tiles farthest from view once the decoded tile cache exceeds the budget — the site never frees them otherwise; tiles on screen are never evicted' },
             ]
         },
-        {
-            version: '2.13.2',
-            date: '2026-08-29',
-            items: [
-                { type: 'fixed', text: 'Ghost++ compact view: the menu now opens at a taller 225px height, giving the palette and its scroll area more room to be immediately understandable' },
-                { type: 'added', text: 'Ghost++: the corner being dragged now gets a subtle light-green tint that fades away when resizing ends, in both full and compact views' },
-            ]
-        },
-        {
-            version: '2.13.1',
-            date: '2026-08-27',
-            items: [
-                { type: 'fixed', text: 'Ghost++: the full and compact views can now be dragged and resized with touch or pen input on mobile, and stay inside the visible viewport when the screen is narrow' },
-                { type: 'fixed', text: 'Ghost++ compact view: the palette grid now gets a constrained scroll area instead of expanding beyond the compact window, so palettes larger than the visible area can be scrolled on desktop and mobile' },
-                { type: 'fixed', text: 'Ghost++ compact view: the palette remains visible even when Template Colors was collapsed in the full view, while that full-view collapse state is restored when compact mode closes' },
-                { type: 'fixed', text: 'Ghost++ compact view: restored the visible palette controls after a browser flex-layout edge case left the mounted panel at zero height' },
-            ]
-        },
-        {
-            version: '2.13.0',
-            date: '2026-08-27',
-            items: [
-                { type: 'changed', text: 'Region Screenshot: exported images now respect the Blocked User List, including each blocked user\'s effective opacity and the global fade setting' },
-                { type: 'added', text: 'Blocked User List: warns before painting over pixels placed by a blocked user, with the choice to cancel or continue' },
-            ]
-        },
-        {
-            version: '2.12.0',
-            date: '2026-08-24',
-            items: [
-                { type: 'added', text: 'Region Screenshot: new "⚙️ Save location…" option next to Auto-save on paint — save to a named subfolder inside Downloads, or (Chrome/Edge) pick an exact folder and save there silently' },
-            ]
-        },
-        {
-            version: '2.11.0',
-            date: '2026-08-23',
-            items: [
-                { type: 'changed', text: 'Painting Menu Overhaul: disabled colors are grayed out and get a diagonal slash again, matching the Ghost++ manager\'s own grid (this had been intentionally suppressed since Aug 11, but read as broken rather than as a feature -- reverted after user reports)' },
-                { type: 'added', text: 'Painting Menu Overhaul: new "Gray unselected color boxes" checkbox next to the scan progress controls -- controls the exact same setting as the Ghost++ manager\'s own View Settings checkbox of that name' },
-            ]
-        },
-        {
-            version: '2.10.1',
-            date: '2026-08-23',
-            items: [
-                { type: 'fixed', text: 'Smooth Zoom Buttons: fixed the +/- buttons, slider, and live zoom value being completely unresponsive on Firefox' },
-            ]
-        },
-        {
-            version: '2.10.0',
-            date: '2026-08-23',
-            items: [
-                { type: 'added', text: 'Blocked User List: new 🚷 Blocked Users entry in the GeoPixelcons++ menu lets you hide pixels placed by specific players, so griefed areas stop showing on your screen' },
-                { type: 'added', text: 'Blocked User List: every entry has its own opacity slider with Hide and Show buttons at each end, so a player can be faded back rather than only hidden outright' },
-                { type: 'added', text: 'Blocked User List: a global slider fades every blocked player at once, and never overwrites the levels you set on individual entries' },
-                { type: 'added', text: 'Blocked User List: click any pixel, then hit the 🚷 button next to Report in the pixel info panel to queue that player in the block list, ready to confirm — or add them directly by user ID' },
-                { type: 'added', text: 'Blocked User List: paste in as many IDs as you like at once, separated by commas, spaces, or new lines, with a live preview of exactly who will be blocked before you commit' },
-                { type: 'added', text: 'Blocked User List: a master switch reveals everyone again at full opacity without losing your list' },
-                { type: 'added', text: 'Blocked User List: tick entries to unblock several at once, with Select all for clearing the whole list' },
-                { type: 'added', text: 'Blocked User List: add a private note to any entry to record why you blocked them' },
-                { type: 'added', text: 'Blocked User List: Import / Export screen copies or downloads your list as JSON, imports from pasted text or a file, and can leave your private notes out of the export' },
-                { type: 'changed', text: 'Blocked User List: restyled to match Ghost++ so the two biggest GeoPixelcons++ panels look like one product' },
-                { type: 'added', text: 'Canvas Visibility Toggle: new extension adding a button to the Image Tools (🖼️) dropdown that opens an opacity slider for the whole pixel canvas, with Hide and Show buttons at each end — useful for tracing over existing art' },
-            ]
-        },
-        {
-            version: '2.9.1',
-            date: '2026-08-20',
-            items: [
-                { type: 'fixed', text: 'Painting Menu Overhaul: restored the "or load from a URL" option in the template upload panel (it was hidden and also boxed in an unwanted background)' },
-            ]
-        },
-        {
-            version: '2.9.0',
-            date: '2026-08-19',
-            items: [
-                { type: 'added', text: 'Painting Menu Overhaul: new "Use manual palette" checkbox (under the template preview\'s upload panel) shows your own color palette instead of the focused Ghost++ template\'s colors, and always stays in sync with your profile page\'s color toggles' },
-                { type: 'fixed', text: 'Painting Menu Overhaul: tapping a template color you don\'t own now shows a brief red X over it and an alert instead of silently failing to select it, and no longer marks it as selected' },
-                { type: 'fixed', text: 'Painting Menu Overhaul: the Filter dropdown no longer closes after picking one option, so multiple filters can be selected in one open' },
-                { type: 'changed', text: 'Painting Menu Overhaul: restyled the top control bar (color readout, eyedropper/brush/shift-lock, Paint, saved brushes, charge timer, energy) to match the rest of this feature\'s own look, including matching font sizes and button padding' },
-                { type: 'fixed', text: 'Painting Menu Overhaul: reduced the gap between the top control bar and the row below it to 5px' },
-                { type: 'changed', text: 'Paint Menu Controls: reduced the scaled panel\'s own outer padding by 20%' },
-            ]
-        },
-        {
-            version: '2.8.0',
-            date: '2026-08-18',
-            items: [
-                { type: 'changed', text: 'GeoPixelcons++ Settings: Extensions are now organized into Painting, Ghost Template, Map, Menuing, and Misc categories' },
-                { type: 'changed', text: 'GeoPixelcons++ Settings: renamed Paint Brush Overhaul and Ghost++, replaced the misleading Painting Menu Overhaul icon, and marked superseded Ghost controls as deprecated' },
-                { type: 'changed', text: 'GeoPixelcons++ Settings: moved remaining general controls into Extensions → Misc and placed Smooth Zoom Buttons with the Map controls' },
-                { type: 'changed', text: 'GeoPixelcons++ Settings: removed the redundant GPC Settings tab so extension controls live in one organized place' },
-                { type: 'changed', text: 'GeoPixelcons++ Settings: moved superseded Ghost controls into Misc → Deprecated and aligned all moved rows with the standard red/green state styling' },
-            ]
-        },
-        {
-            version: '2.7.0',
-            date: '2026-08-17',
-            items: [
-                { type: 'changed', text: 'Painting Menu Overhaul: the bottom control-row buttons are now centered within their row' },
-                { type: 'added', text: 'Controls Scale: a new GeoPixelcons++ dropdown setting scales both left and right native control clusters together' },
-                { type: 'changed', text: 'Paint Menu Controls: the scale slider opens upward from a toolbar tab beside its flip button, applies when released, and works without Painting Menu Overhaul enabled' },
-                { type: 'fixed', text: 'Painting Menu Overhaul: control-row dropdowns now stay above the Paint Menu Controls buttons' },
-                { type: 'fixed', text: 'Painting Menu Overhaul: Filter within pixel count now exposes working minimum and maximum inputs' },
-                { type: 'changed', text: 'Painting Menu Overhaul: replaced the extra gap between the control row and compact palette with a small amount of breathing room' },
-                { type: 'fixed', text: 'Painting Menu Overhaul: added a small amount of breathing room below the control row' },
-                { type: 'fixed', text: 'Paint Menu Controls: scaling keeps the paint panel\'s visual width fixed; only its controls and height change' },
-                { type: 'fixed', text: 'Paint Menu Controls: its toolbar and compact Brush Swap buttons stay attached and scale with the paint surface' },
-                { type: 'fixed', text: 'Painting Menu Overhaul: switching between the template preview and native controls now updates the scaled panel height immediately' },
-                { type: 'fixed', text: 'Paint Menu Controls: its toolbar sits flush against the scaled panel edge' },
-                { type: 'fixed', text: 'Paint Menu Controls: the scale slider keeps the exact released value, and its toolbar tab matches the selected theme' },
-                { type: 'fixed', text: 'Paint Menu Controls: a scaled paint panel now follows the site\'s normal responsive width and stays centered after resizing the window' },
-            ]
-        },
-        {
-            version: '2.6.0',
-            date: '2026-08-17',
-            items: [
-                { type: 'changed', text: 'Ghost++ compact view now opens at a short height and stays within the visible screen while resizing' },
-            ]
-        },
-        {
-            version: '2.5.0',
-            date: '2026-08-16',
-            items: [
-                { type: 'changed', text: 'Mobile Painting (in development): bottom paint controls now keep the site\'s natural responsive width instead of being forced full-screen' },
-                { type: 'fixed', text: 'Mobile Painting (in development): controls now apply the active GeoPixels++ Simple Black theme when the extension first loads' },
-                { type: 'fixed', text: 'Mobile Painting (in development): Scan progress now refreshes the compact palette\'s per-color checkmarks and status when its scan finishes' },
-                { type: 'added', text: 'Mobile Painting (in development): Enable > Selected now reveals an optional, session-only Highlight nearest checkbox; selecting a new color can show its nearest remaining pixel with large fading red rings without teleporting the map (off by default)' },
-                { type: 'fixed', text: 'Mobile Painting (in development): Highlight nearest red rings now remain visible even when the focused Ghost++ template is hidden or set to 0% opacity' },
-                { type: 'added', text: 'Mobile Painting (in development): native color grid replaced with the focused Ghost++ template\'s own color grid, styled like the Ghost++ manager' },
-                { type: 'added', text: 'Mobile Painting (in development): the color grid now stays live-synced with the Ghost++ manager -- switching templates or changing a color\'s visibility there updates it automatically' },
-                { type: 'added', text: 'Mobile Painting (in development): tapping a color now shows only that color\'s remaining pixels on the map and selects it as your active paint color in one tap' },
-                { type: 'added', text: 'Mobile Painting (in development): the selected color now shows in the hex display, and colors get the same hover tooltip as the Ghost++ manager' },
-                { type: 'added', text: 'Mobile Painting (in development): the color grid now respects whatever sort/filter is set in the Ghost++ manager\'s own color panel' },
-                { type: 'added', text: 'Mobile Painting (in development): stronger hover feedback (bigger scale, soft shadow), plus a rotating dashed ring marking whichever color is currently selected' },
-                { type: 'fixed', text: 'Mobile Painting (in development): swatches were missing their base style class, so the hover/selected effects above never actually appeared -- now they do' },
-                { type: 'fixed', text: 'Mobile Painting (in development): stopped a repeating native "Color container not found" console error by hiding the native color grid instead of removing it' },
-                { type: 'fixed', text: 'Mobile Painting (in development): disabled colors no longer gray out -- that was always on regardless of the Ghost++ manager\'s own "Gray unselected color boxes" setting' },
-                { type: 'added', text: 'Mobile Painting (in development): added a control row below the color grid -- Enable (all/owned/filtered), Disable all, Get hex values, Sort, and Filter, all sharing state with the Ghost++ manager' },
-                { type: 'removed', text: 'Mobile Painting (in development): removed the redundant native Sort button now that the control row has its own Sort' },
-                { type: 'changed', text: 'Mobile Painting (in development): the color grid now shows 2 rows before scrolling instead of ~10, matching the Ghost++ manager\'s own compact view' },
-                { type: 'changed', text: 'Mobile Painting (in development): the selected-color ring is now a square (was a circle) and spins 4x slower' },
-                { type: 'fixed', text: 'Mobile Painting (in development): the control row now shows above the color grid instead of below it' },
-                { type: 'removed', text: 'Mobile Painting (in development): disabled colors no longer show a diagonal slash in the mobile grid either -- the underlying show/hide state is unchanged, only the visual indicator is gone' },
-                { type: 'fixed', text: 'Mobile Painting (in development): the control row buttons now use this extension\'s own dark-mode palette consistently -- "Disable all" had no styling of its own before and rendered as bare text; every button, the Sort dropdown, and Filter/Enable/Get hex values menus now match' },
-                { type: 'changed', text: 'Mobile Painting (in development): control row buttons now have a capped width sized to their label instead of stretching to fill the row' },
-                { type: 'changed', text: 'Mobile Painting (in development): the Enable, Filter, and Get hex values menus now open upward instead of downward, since the row sits at the bottom of the screen' },
-                { type: 'changed', text: 'Mobile Painting (in development): the selected-color ring no longer spins -- it\'s now a stationary square dashed border' },
-                { type: 'changed', text: 'Mobile Painting (in development): Sort is now a plain "Sort" button with a dropdown menu instead of a native select that displayed whatever option was last chosen' },
-                { type: 'fixed', text: 'Mobile Painting (in development): control row buttons now stay white with black text by default, only switching to the dark palette when the GeoPixels++ extension\'s own theme selector is explicitly set to a dark theme -- previously also reacted to the OS/browser dark preference even though the surrounding native controls never actually go dark' },
-                { type: 'fixed', text: 'Mobile Painting (in development): the Enable/Filter/Get hex values dropdown menus no longer render underneath the Paint Menu Controls collapse/drag button row' },
-                { type: 'added', text: 'Mobile Painting (in development): the Enable dropdown has a new "Selected" option that switches the color grid back to solo-select mode and immediately re-solos whichever color was last individually tapped' },
-                { type: 'fixed', text: 'Mobile Painting (in development): tapping a color in the grid now actually changes the game\'s active paint color -- it was silently failing to reach the real page function in some browsers, even though the grid\'s own solo-select highlighting still updated correctly' },
-                { type: 'added', text: 'Mobile Painting (in development): picking Enable All/Owned/Filtered now switches the color grid to multi-select mode -- tapping a color toggles just that one color instead of soloing it, and the selected-color ring stops showing since there\'s no longer a single "the" selected color; picking Selected switches back' },
-                { type: 'changed', text: 'Mobile Painting (in development): the selected-color ring is now a plain black square border with a white glow, replacing the dashed frame' },
-                { type: 'added', text: 'Ghost++ / Mobile Painting: using Enable, Sort, or Filter (in either the real Ghost++ manager or its mobile mirror, excluding Disable) now first tries to run Scan Progress, so progress numbers stay fresh without a separate manual click' },
-                { type: 'changed', text: 'Mobile Painting (in development): the selected-color ring now sits above every other element under the bottom paint bar, and its corners match the swatch\'s own rounding instead of being square' },
-                { type: 'fixed', text: 'Mobile Painting (in development): toggling the Paint Menu Controls collapse button no longer shifts the color-grid controls row above the native hex display / sort / brush row' },
-                { type: 'added', text: 'Mobile Painting (in development): a small preview of the focused template\'s ghost image now sits to the right of the color grid, sized to the grid\'s own height without distorting the image' },
-                { type: 'added', text: 'Mobile Painting (in development): the native hexDisplay/sortBtn/brush-buttons/energy row now has a stable id (gpc-native-top-bar) instead of being reachable only by class' },
-                { type: 'added', text: 'Mobile Painting (in development): tapping the template preview thumbnail now hides the native top bar and the control row, showing two placeholder panels in their place (scaffolding for a feature to come)' },
-                { type: 'fixed', text: 'Mobile Painting (in development): the two placeholder panels shown after tapping the preview thumbnail no longer have awkward extra spacing between them -- they now share one parent instead of each stacking its own margin on top of the surrounding layout\'s own gap' },
-                { type: 'fixed', text: 'Mobile Painting (in development): fixed a real bug where the native top bar id (#gpc-native-top-bar) could end up on the entire white bottom-bar panel instead of just the small top bar row -- tapping the preview thumbnail was hiding that whole panel\'s white background, exposing the map behind it' },
-                { type: 'changed', text: 'Mobile Painting (in development): tapping the template preview thumbnail is now a proper toggle -- tap again to switch back from the placeholder panels to the native controls, instead of it only going one way' },
-                { type: 'added', text: 'Mobile Painting (in development): the placeholder panels are now three real columns instead of two placeholders -- left is Ghost++\'s own scan progress bar, summary text, and Scan/Show errors/Show missing/Nearest error buttons; middle is the real template drop zone; right is Place/Unset/Go to/Preview, Lock Position, Group noise, and a Manage templates button that opens the real template manager -- all genuine Ghost++ controls, borrowed from their real locations while this view is open and returned when switching back' },
-                { type: 'fixed', text: 'Mobile Painting (in development): the real Ghost++ buttons/checkboxes/drop zone borrowed into the p1/p2/p3 columns now follow the same light/dark theme signal as the rest of this row instead of Ghost++\'s own, which could render them dark on a light page for the same reason the control row\'s own buttons had this bug fixed earlier' },
-                { type: 'fixed', text: 'Mobile Painting (in development): fixed the p1/p2/p3 columns going stale after any single interaction -- using one borrowed control (a checkbox, Show errors, etc.) silently caused Ghost++ to redraw the other columns\' real content invisibly elsewhere, which is why Lock Position/Group noise looked out of sync and Place/Preview appeared unresponsive (a fresh Ghost++ render cancels any in-progress "click the map to place" capture). The columns now stay live-synced with Ghost++\'s own redraws for as long as this view is open' },
-                { type: 'fixed', text: 'Mobile Painting (in development): pasting a file to upload a template now works again while the drop zone is showing in the p2 column -- it previously only worked inside the real (currently hidden) Ghost++ modal' },
-                { type: 'changed', text: 'Mobile Painting (in development): the Manage templates button now sits in the p2 column, directly under the drop zone, instead of below Place/Unset/Go to/Preview in p3' },
-                { type: 'changed', text: 'Mobile Painting (in development): the drop zone\'s own desktop-oriented text (drag/drop + paste instructions, supported formats, "or load from a URL") is now replaced with a single "Click to upload template files" line while shown here -- mobile painters only ever tap to pick a file. The real text is restored the instant this view closes, so the actual Ghost++ modal is unaffected' },
-                { type: 'fixed', text: 'Mobile Painting (in development): fixed this row\'s buttons and the p1/p2/p3 columns staying in whichever light/dark theme was active the very first time they rendered, even after switching the GeoPixels++ extension\'s own theme setting -- the color values were baked into a stylesheet that was only ever written once per page load and never refreshed' },
-                { type: 'fixed', text: 'Mobile Painting (in development): the control row buttons (Enable/Disable/Sort/Filter/Get hex values) were still stuck in whichever theme was active on first render even after the previous fix, because the stylesheet refresh only ever ran when the color grid itself got rebuilt from scratch (switching templates) -- an idle tick with the same template focused, by far the common case, skipped it entirely. The stylesheet now refreshes on every tick regardless, so switching the GeoPixels++ theme takes effect within about a second without needing to touch a template' },
-                { type: 'changed', text: 'Mobile Painting (in development): the three columns\' ids now describe what they actually hold (#gpc-pmo-scan-panel / #gpc-pmo-upload-panel / #gpc-pmo-placement-panel) instead of their leftover scaffolding-era gpc-pmo-placeholder-1/2/3 names, from back when they held nothing but literal "placeholder 1"/"placeholder 2" text' },
-                { type: 'fixed', text: 'Mobile Painting (in development): the three columns no longer size to their own content\'s height independently -- since p1\'s counts line only shows once there\'s something to report and the drop zone/scan bar can wrap differently, they could end up visibly uneven heights. All three now stretch to match whichever one is tallest' },
-                { type: 'added', text: 'Mobile Painting (in development): a real Palette view (Grid/List) toggle from Ghost++ now sits directly left of the template preview thumbnail, with its label stacked above the toggle instead of beside it -- toggling it updates Ghost++\'s own real view-mode setting (so it\'s remembered if the real modal is ever opened), though this row\'s own compact grid always stays a grid regardless' },
-                { type: 'added', text: 'Mobile Painting (in development): pressing Place now temporarily switches into Inspect mode for as long as the click-to-place capture is active, and switches back the instant it ends -- placed, Escape-cancelled, or superseded -- so aiming a tap at the map doesn\'t fight with paint mode' },
-                { type: 'added', text: 'Mobile Painting (in development): the real left/up/down/right nudge arrows now sit to the right of Lock Position/Group noise in the placement column, with the real opacity slider below both' },
-                { type: 'added', text: 'Mobile Painting (in development): color swatches now show the same completion badge Ghost++\'s own grid does once a scan has run -- a white circle with a green check when a color is fully placed, a black ring before it\'s started, and a red-to-green ring while in progress' },
-                { type: 'fixed', text: 'Mobile Painting (in development): fixed a real regression from the palette view toggle addition that froze the entire page on tapping the template preview thumbnail -- two independent MutationObservers ended up watching the same Ghost++ modal, and each one\'s own disconnect-before-mutate-reconnect-after guard only ever covered ITS OWN mutations, not the other observer\'s, so each one\'s reconnect kept re-triggering the other forever. Merged into a single shared observer, which is the only way one disconnect can actually cover both concerns at once' },
-                { type: 'added', text: 'Mobile Painting (in development): the color grid now actually switches to the same compact list layout (color chip, hex, "<placed>/<total>", and a mini progress bar per row) Ghost++\'s own grid does when the borrowed Grid/List toggle is set to List -- previously only the real Ghost++ panel changed layout; this grid stayed a tiled grid regardless of which mode was selected' },
-                { type: 'fixed', text: 'Mobile Painting (in development): switching Grid/List without also switching templates now actually updates this grid -- it only ever rebuilt on a template or visible-color-order change, so toggling the view mode alone silently did nothing until something else happened to trigger a rebuild' },
-                { type: 'fixed', text: 'Mobile Painting (in development): the opacity slider was nearly unusable on a phone-width screen -- its row packed the label, the slider, the percentage, and the reset button into one line, leaving almost no width for the actual draggable track. The label/percentage/reset now share one line and the slider gets a full line to itself below them' },
-                { type: 'fixed', text: 'Mobile Painting (in development): fixed the palette-view toggle drifting to the right of the preview thumbnail over time instead of staying to its left -- borrowing always re-appends at the end of whatever it\'s given, and by the time a live-sync tick fires the thumbnail is already there too. It now borrows into its own stable column instead, which never moves once placed' },
-                { type: 'added', text: 'Mobile Painting (in development): a new "Visible rows" dropdown (1-10, default 2) below the Grid/List toggle controls how many rows show in the color grid before it scrolls' },
-                { type: 'added', text: 'Mobile Painting (in development): an eye icon on the template preview thumbnail opens a larger preview -- a bigger image, the same progress bar and summary text, every color in the template in a copyable list, and a Buy all colors button that opens the real purchase flow pre-filled with whatever you don\'t already own' },
-                { type: 'added', text: 'Mobile Painting (in development): pressing Place now also shows a reminder toast pointing at where to actually tap to place the template' },
-                { type: 'changed', text: 'Mobile Painting (in development): the template preview thumbnail now stretches to fill and center within whatever height its row actually ends up (which can vary now that Visible rows exists), instead of always staying a fixed 60px tall regardless' },
-                { type: 'changed', text: 'Mobile Painting (in development): the preview thumbnail\'s larger-preview button is now an info icon instead of an eye' },
-                { type: 'changed', text: 'Mobile Painting (in development): the larger-preview modal (and its own bigger preview image) is now about 40% larger' },
-                { type: 'added', text: 'Mobile Painting (in development): with no Ghost++ template focused yet -- most notably the very first time this feature is ever opened -- a "Click for template options" prompt now shows in place of the color grid. Tapping it opens the same template options (drop zone, Manage templates, Scan progress, and so on) placeholder mode already provides once a template exists; previously there was no way to reach any of that at all with nothing focused yet' },
-                { type: 'changed', text: 'Mobile Painting (in development): the template preview thumbnail is now a square, its width matching whatever height its own row ends up (was a plain rectangle sized to the image itself)' },
-                { type: 'fixed', text: 'Mobile Painting (in development): Enable, Sort, Filter, and Get hex values in the bottom controls row now close each other when a different one is opened, instead of leaving multiple of them visibly open on top of each other at once' },
-                { type: 'changed', text: 'Mobile Painting (in development): the "Visible rows" dropdown now defaults to 3 instead of 2' },
-                { type: 'added', text: 'Guild Overhaul: XP Tracker and player markers now show each member\'s last observed activity from snapshot XP gains, with configurable inactive-after days and yellow inactive markers that take priority over territory colors' },
-                { type: 'fixed', text: 'Guild Overhaul: opening the XP Tracker now records activity that happened since the latest stored snapshot, so current tracker changes no longer appear as unknown' },
-                { type: 'changed', text: 'Guild Overhaul: members with unknown activity are now treated as inactive and shown with the inactive marker color until activity is observed' },
-            ]
-        },
-        {
-            version: '2.4.1',
-            date: '2026-08-16',
-            items: [
-                { type: 'changed', text: 'Compact Paint Controls is now enabled by default for new installs' },
-            ]
-        },
-        {
-            version: '2.4.0',
-            date: '2026-08-16',
-            items: [
-                { type: 'added', text: 'Bulk Purchase Colors now warns before buying more than 50 colors, showing the color count and total Pixel cost with Continue or Cancel options' },
-            ]
-        },
-        {
-            version: '2.3.0',
-            date: '2026-08-14',
-            items: [
-                { type: 'added', text: 'Guild Overhaul: optionally load and show guild territories automatically when the map opens' },
-            ]
-        },
-        {
-            version: '2.2.0',
-            date: '2026-08-13',
-            items: [
-                { type: 'added', text: 'Ghost++ compact view now includes the Palette view Grid/List toggle directly below Enable all and Disable all' },
-            ]
-        },
-        {
-            version: '2.1.0',
-            date: '2026-08-13',
-            items: [
-                { type: 'added', text: 'Profile overlay: owned-color lists over 100 colors now start compact with a Show All button, and can be collapsed again with Show Less' },
-                { type: 'fixed', text: 'Profile color list: the new enhancement no longer watches every page mutation after the native profile container is found, preventing unnecessary background work' },
-            ]
-        },
-        {
-            version: '2.0.0',
-            date: '2026-08-09',
-            items: [
-                { type: 'changed', text: 'GeoPixelcons++ now uses a tiny integrity-pinned shell and a readable, versioned GeoPixelcons library bundle, preserving existing behavior while keeping Greasyfork uploads lightweight' },
-                { type: 'fixed', text: 'Library loading now requires an exact immutable tag and Tampermonkey SRI digest, preventing releases that point at a missing or mutable external bundle' },
-                { type: 'removed', text: 'Mobile Compatibility and Mobile System Overhaul settings have been removed entirely, including their touch-first painting interface and modal-positioning behavior -- mobile support is being redesigned from scratch' },
-            ]
-        },
-        {
-            version: '1.11.0',
-            date: '2026-08-09',
-            items: [
-                { type: 'added', text: 'Mobile System Overhaul: a new default-off, manual setting replaces the native paint bar and desktop Ghost++ window after reload with a touch-first painting interface on any screen size' },
-                { type: 'added', text: 'Mobile painting view: resizable safe-area-aware bottom panel with the native Paint/energy/brush controls, one-shot eyedropper, single-active-color palette, scrub/search/sort/filter tools, template thumbnail, and always-live Ghost++ scan progress' },
-                { type: 'added', text: 'Mobile template tools: flat live hamburger menu, fixed-map-reticle positioning, template history/focus/delete controls, full preview actions, and an independently persisted 75%-150% whole-site UI scale' },
-                { type: 'changed', text: 'The mobile presentation layer now loads from the immutable geopixelcons-external v0.1.0 bundle; missing or failed initialization restores the existing native/desktop interface instead of breaking unrelated features' },
-            ]
-        },
-        {
-            version: '1.10.1',
-            date: '2026-08-02',
-            items: [
-                { type: 'fixed', text: 'Ghost++: hovering a checkbox/slider itself no longer shows its tooltip (as intended), but clicking it -- or starting to drag a slider -- still popped the tooltip anyway, since the mouse interaction also gives the control keyboard focus as a native side effect, which a separate focus handler treated the same as a real Tab keypress. Tooltips triggered by focus now only fire for genuine keyboard navigation' },
-            ]
-        },
-        {
-            version: '1.10.0',
-            date: '2026-08-02',
-            items: [
-                { type: 'added', text: 'Ghost++ View Settings: new "Rescale Ghost++" slider (Global section, 50%-150%) uniformly scales the whole panel -- text, buttons, colors, and all -- independent of the corner-drag resize, per feedback that the redesigned panel feels too large with no way to shrink it as a whole. Rescales once you release the slider, not while dragging' },
-                { type: 'added', text: 'Ghost++: new compact/minified view (button beside the ✕ close button) shows just Enable all/Disable all and the color grid (~2 rows, scrollable), for grabbing colors while painting without the full panel taking up screen space. Cross-fades into and out of it instead of snapping instantly' },
-                { type: 'added', text: 'Ghost++: hover tooltips (appear near the cursor, replacing the slower/less consistent native browser tooltip) added to Cell Fill, Only show current template on map, Gray unselected color boxes, Show error crosses, Hide queued crosshairs, Group Noise, and Lock Position. Only shown when hovering the text description itself, not the checkbox/slider, and auto-dismiss on their own after 10 seconds' },
-                { type: 'fixed', text: 'Ghost++: dragging any slider (Cell Fill, Opacity, Error Opacity/Size, ...) left it holding keyboard focus afterward, silently breaking native GeoPixels keyboard shortcuts (I, Y, P, spacebar, G, ...) until clicking elsewhere in the panel. Sliders now give up focus the moment their value change commits' },
-                { type: 'fixed', text: 'Ghost++: the native G shortcut could open the panel but never close it again, even after keyboard focus was otherwise fine -- a side effect of an earlier fix that made every blocked native ghost control open-only. G (and only G, which is a real toggle key) now correctly toggles open/closed again' },
-                { type: 'fixed', text: 'Ghost++: at a narrow panel width, collapsing then re-expanding the color library panel (◀/▶ button) grew the panel wider than it was before collapsing, visibly overflowing off-screen on small/mobile-width windows, instead of restoring the exact prior width' },
-                { type: 'added', text: 'Ghost++: at a narrow panel width, the ◀/▶ button now swaps between showing the template list fully or the colors fully -- one at a time -- instead of the plain 34px-stub partial collapse, mirroring the legacy Ghost Template Manager\'s own mobile behavior. A wide panel is unaffected and keeps the plain partial collapse' },
-            ]
-        },
-        {
-            version: '1.9.13',
-            date: '2026-08-02',
-            items: [
-                { type: 'added', text: 'Ghost++: loading a guild project via "Set as Ghost" now shows a success confirmation once it\'s loaded, restoring the native ghost tool\'s old "Ghost image set." feedback -- Ghost++\'s own guild-loading pipeline previously went silent on success' },
-                { type: 'fixed', text: 'Ghost++: loading a guild project via "Set as Ghost" while the Ghost++ panel was already open didn\'t visually update the panel\'s palette/progress/library sections to the newly loaded template -- even though it was already correctly focused and rendering on the map -- until the panel was closed and reopened. Now refreshes the open panel immediately' },
-            ]
-        },
-        {
-            version: '1.9.12',
-            date: '2026-08-02',
-            items: [
-                { type: 'fixed', text: 'Ghost++: templates loaded into Ghost++ didn\'t count as loaded on the native ghost template manager, so guild leaders couldn\'t use "Add as Guild Project" / "Update Project" (and the guild panel\'s own ghost preview showed "No ghost image loaded") even with a template genuinely focused and positioned -- those all read a native mirror that could still be stale the first time they ran after Ghost++ activated. Now forces a fresh sync of the focused template right before each of those runs' },
-                { type: 'fixed', text: 'Ghost++: clicking "Set as Ghost" on a guild project (or triggering a blocked native ghost control) closed the Ghost++ panel instead of opening it, if the panel happened to already be open -- both were simulating a click on the opener button, which toggles. Now opens the panel if closed and leaves it exactly as-is if already open, without affecting the button\'s normal open/close toggle behaviour for direct clicks' },
-            ]
-        },
-        {
-            version: '1.9.11',
-            date: '2026-07-30',
-            items: [
-                { type: 'fixed', text: 'Bulk Purchase Colors: reading colors and pixel counts from a Ghost++ template previously scraped the native ghost palette, which Ghost++ leaves empty while it owns the overlay -- "Add Ghost Template Colors" could report no colors found, or the Buy All list could show pixel counts for only some colors, with a template genuinely loaded. Now reads directly from the focused Ghost++ template when one exists, falling back to the native palette exactly as before for non-Ghost++ users' },
-            ]
-        },
-        {
-            version: '1.9.10',
-            date: '2026-07-29',
-            items: [
-                { type: 'fixed', text: 'Ghost++: the template overlay (and the error/wrong-pixel highlight layer) could render visibly on top of the native toolbar buttons under controls-right, since the map container doesn\'t establish its own stacking context and their z-index leaked out to compete directly against the toolbar\'s. Fixed at the root by giving the map container a real z-index once, instead of adjusting individual layer values' },
-            ]
-        },
-        {
-            version: '1.9.9',
-            date: '2026-07-29',
-            items: [
-                { type: 'changed', text: 'Ghost Palette Search: "Sync Ghost With Selected Color" is now its own independent extension with its own Settings toggle, instead of a display option nested inside "Ghost Palette Color Search (legacy)". It never actually depended on that feature\'s search/filter tools -- the two were only ever bundled in the same file historically. Existing users who had it enabled keep it enabled with no action needed' },
-            ]
-        },
-        {
-            version: '1.9.8',
-            date: '2026-07-29',
-            items: [
-                { type: 'fixed', text: 'Ghost Palette Search: 1.9.7\'s auto-enable of "Ghost Palette Color Search (legacy)" only fired when checking "Sync Ghost With Selected Color" itself -- unchecking the legacy feature afterward (or having it off from before 1.9.7) left the display option checked but silently doing nothing. Settings now self-corrects that mismatch every time it opens, and unchecking the legacy feature live-unchecks the display option too instead of only taking effect on the next reload' },
-            ]
-        },
-        {
-            version: '1.9.7',
-            date: '2026-07-28',
-            items: [
-                { type: 'fixed', text: 'Ghost Palette Search: the ♻️ "Sync Ghost With Selected Color" display option did nothing if the "Ghost Palette Color Search (legacy)" feature itself was off, since the button lives entirely inside that feature — enabling the display option now also enables that feature automatically (a page refresh is still needed), instead of silently failing with no indication why' },
-                { type: 'changed', text: 'Debug System: Ghost Palette Search now logs its own search-box mount wait too, including a note that it stays permanently unmounted while Ghost++ owns the overlay -- which is expected, not a bug' },
-            ]
-        },
-        {
-            version: '1.9.6',
-            date: '2026-07-28',
-            items: [
-                { type: 'changed', text: 'Debug System: six more features (Paint Menu Controls, Region Screenshot, Regions Highscore, Auto-open Menus on Hover, Ghost Template Manager, Pill Hover Labels) that wait for a native page element or global to appear now retry with a bounded giveup and log every step to the Debug Log, instead of polling forever with no diagnostic trail if they never found what they were waiting for' },
-            ]
-        },
-        {
-            version: '1.9.5',
-            date: '2026-07-28',
-            items: [
-                { type: 'fixed', text: 'Ghost Palette Color Search: the ♻️ "Sync Ghost With Selected Color" button could silently fail to mount if the game\'s Image Tools menu hadn\'t rendered yet, with no giveup and no way to tell why from a Debug Log — it now retries the same way Ghost++\'s own button does and logs every step, including whether it stayed hidden behind its own separate "Sync Ghost With Selected Color" display-option checkbox in Settings' },
-            ]
-        },
-        {
-            version: '1.9.4',
-            date: '2026-07-28',
-            items: [
-                { type: 'added', text: 'Debug System: other installed userscripts can now feed their own diagnostic events into this script\'s Debug Log, so a single exported file can cover more than one addon at once when troubleshooting an interaction between them' },
-            ]
-        },
-        {
-            version: '1.9.3',
-            date: '2026-07-28',
-            items: [
-                { type: 'fixed', text: 'Ghost++: other addons that read the native "which ghost colors are enabled" state directly could see it as empty even with colors correctly enabled in Ghost++ itself, until you happened to open Ghost++\'s own menu at least once — that native state now stays correctly in sync from the moment Ghost++ finishes loading, not just after its menu has been opened' },
-            ]
-        },
-        {
-            version: '1.9.2',
-            date: '2026-07-28',
-            items: [
-                { type: 'fixed', text: 'Ghost++: the separate GeoPixels++ addon\'s "Toggle ghost image" keybind (Y by default) stopped doing anything visible once Ghost++ took over the overlay slot, since it only toggles the native ghost canvas Ghost++ had already emptied out — Y now also toggles Ghost++\'s own overlay, so it still works as a quick "peek at the map" shortcut' },
-            ]
-        },
-        {
-            version: '1.9.1',
-            date: '2026-07-27',
-            items: [
-                { type: 'fixed', text: 'Ghost++: fixed a bug (reported on Firefox) where enabling the Ghost++ setting and reloading could still leave the OLD native ghost tool active instead of switching to Ghost++ — its own init now waits for the page to finish loading, and its native-button replacement now retries if that button hasn\'t mounted yet instead of silently giving up' },
-                { type: 'fixed', text: 'Ghost++: the native ghost button was hidden immediately, but a keyboard shortcut (or anything else that clicks it programmatically) could still pop the old native ghost tool before you\'d ever manually opened Ghost++ once — the click-blocking that prevents this now activates immediately instead of waiting for your first open' },
-                { type: 'added', text: 'Ghost++ Progress: clicking "Show errors" or "Show missing" now pops an alert with the resulting count (e.g. "Found 12 errors among your currently enabled colors"), matching the native ghost tool\'s own scan alerts' },
-                { type: 'changed', text: 'Ghost++ palette: a fully-completed color now shows a large checkmark (with a thin black outline so it stays visible on bright colors) across the whole swatch instead of a small white circle with a tiny check mark, similar in style to how a disabled color shows its diagonal slash' },
-                { type: 'added', text: 'Ghost++: with Enable Debugging on (Settings), the exported Debug Log now records whether Ghost++ started immediately or waited for the page to finish loading, whether it found (or had to wait for) the native ghost button, and whether it finished initializing successfully or hit an error — so a "Ghost++ doesn\'t seem to be working" report can be diagnosed from an exported log instead of guesswork' },
-                { type: 'added', text: 'Debug Logs: the exported file now also includes a live state snapshot (every feature\'s enabled/ok/error status, plus a deeper Ghost++-specific dive) captured at the moment you click "Debug Logs" — and the button now always exports something, even with zero recorded events, since the snapshot alone can be the more useful half when something failed too early to log anything' },
-            ]
-        },
-        {
-            // Consolidates every version between the last release actually
-            // published to Greasyfork (1.8.2) and this one into a single
-            // entry — local version numbers had continued on far past
-            // Greasyfork (through 1.21.0) across many small, incremental
-            // releases while none of them were ever pushed there. The
-            // superseded 1.10.0-1.21.0 build snapshots were deleted from
-            // archive/ (2026-08-02) as dead weight from a numbering lineage
-            // this reset abandoned; see git history (pre-2026-08-02) for the
-            // full granular record if ever needed. This entry summarizes the
-            // net user-facing result of all of it.
-            version: '1.9.0',
-            date: '2026-07-26',
-            items: [
-                { type: 'added', text: 'New: Ghost++ Template Overlay — a scalable, multi-template ghost/overlay manager (opt-in, enable it in Settings) that can replace the native ghost image tool: draggable/resizable two-column panel, thumbnail template library with hover preview and drag-reorder, sort/filter/search palette with hover-to-copy hex values, segmented completion progress bar, click-to-place positioning with a live cursor-following preview, and a Group Noise implementation matching the native tool\'s own near-identical-color merging' },
-                { type: 'added', text: 'Ghost++: keyboard shortcuts — arrow keys nudge the focused template\'s position one cell at a time, and E enters click-to-place mode' },
-                { type: 'added', text: 'Ghost++: a "Guild Templates" section lists your guild\'s project templates and loads them in at 0% opacity so they don\'t immediately cover the map — these are never saved to your template library or written to disk, since guild projects change frequently; they\'re re-fetched fresh every page load' },
-                { type: 'changed', text: 'Ghost++ Guild Templates are now TRUE lazy-loaded for real performance with large guilds — expanding the section only fetches the lightweight project list and shows browser-native thumbnails; a template\'s actual pixel data is only fetched/decoded the first time you click to view it, not for the whole guild up front' },
-                { type: 'fixed', text: 'Ghost++: a hidden template (0% opacity) — guild or regular — no longer holds a GPU texture / canvas resource at all; previously it was still fully uploaded and just skipped drawing, which was real, avoidable memory and upload cost for large templates' },
-                { type: 'added', text: 'Ghost++ View Settings: new "Auto-hide unfocused templates" checkbox (off by default) — when on, focusing a template automatically hides every other one, so only ever one is visible at a time; also reduces memory/GPU usage for large libraries' },
-                { type: 'fixed', text: 'The guild menu\'s "Set as Ghost" button no longer fails with "Could not find the selected project" — it now loads the guild project straight into Ghost++, position included, without ever saving it to your library either' },
-                { type: 'added', text: 'Ghost++ Manage Templates: a fixed-size Grid view (now the default) alongside the existing List view — click a thumbnail to load/focus that template, plus per-card multiselect, show/hide, and go-to-location buttons; template previews render at full resolution instead of a blurrier shared thumbnail, darkened until you hover, with always-visible corner buttons' },
-                { type: 'changed', text: 'Ghost++: shows a "Loading templates…" placeholder while your library decodes in the background instead of looking empty; bulk export in Manage Templates now shows real progress and encodes noticeably faster (native browser base64 conversion instead of a manual byte-by-byte loop, small-batch parallel re-encoding)' },
-                { type: 'added', text: 'Ghost++ palette: bulk actions (All/None/Owned/Match palette/Set palette), "Buy all colors", a "Get hex values" export menu, left/right-click-drag to enable/disable colors, and a "Group Noise Changes" section showing exactly which colors got merged and their combined hex value' },
-                { type: 'added', text: 'Ghost++ Progress: "Nearest error" teleports instantly and pulses a highlight ring on the exact cell that needs correcting; all teleports (grid/Manage Templates/Nearest error) zoom out further for a better overview and never zoom back in if you\'re already closer' },
-                { type: 'fixed', text: 'Ghost++: fixed poor performance with thousands of error/missing crosshairs on screen — the redraw math is now computed once per frame instead of once per marker' },
-                { type: 'changed', text: 'Ghost++ Progress: error/missing pixel counts now always show under the progress bar whenever there are any, instead of only after checking Show errors/Show missing' },
-                { type: 'changed', text: 'Ghost++ Template Settings: Preview is a separate, transient full-opacity view that never touches your saved Opacity slider; flip/rotate buttons were removed (easy to do in any image editor beforehand)' },
-                { type: 'fixed', text: 'Ghost++: Unset position, drag-reorder order, and each section\'s collapsed/expanded state now all persist correctly across reloads' },
-                { type: 'fixed', text: 'Ghost++: scrollable sections (palette grid, Manage Templates list, main panel) no longer shift the rest of the layout when their scrollbar appears or disappears' },
-                { type: 'changed', text: 'Ghost++: the whole compatibility shim keeps the guild menu, queue-ghost-color, and other native-ghost-aware tools working correctly while Ghost++ owns the overlay slot' },
-                { type: 'changed', text: 'Ghost Template Manager and Ghost Palette Color Search remain available as legacy fallbacks, unaffected if you already had them enabled' },
-                { type: 'added', text: 'Ghost Template Manager: the Group Noise checkbox state is now saved with each history entry and restored automatically when you reload it — overridden as always if "Disable Group Noise" is enabled; templates saved before this update (or imported from older JSON bundles) default to disabled' },
-                { type: 'changed', text: 'The shipped script is now minified, cutting its file size roughly in half — keeps room to grow well under Greasyfork\'s size limit' },
-                { type: 'added', text: 'Ghost++ View Settings: new "Gray unselected color boxes" checkbox (on by default) — turn it off to keep only the diagonal slash on a disabled color and see its true color underneath, instead of also graying/dimming it' },
-                { type: 'added', text: 'Ghost++ View Settings: new "Palette view" grid/list toggle — list mode turns the color grid into compact rows showing the hex value, placed/total, and a mini progress bar, still affected by the same sort and filters as the grid' },
-                { type: 'fixed', text: 'Ghost++ guild menu: fixed a crash ("Unsupported index type: null") and a "click does nothing" bug that could both occur if the same guild project was viewed from both the Guild Templates section and "Set as Ghost" — they now correctly share one entry instead of quietly creating a duplicate' },
-                { type: 'fixed', text: 'Ghost++ Progress: the Scan button (and the rest of that row) no longer gets stuck showing "Scanning…" after you switch templates while a large template\'s scan is still finishing in the background — it now reflects whichever template is actually focused' },
-                { type: 'fixed', text: 'Ghost++ Progress: automatic scans (on focusing a template, or after placing pixels with Autoscan on) now reliably update the Scan button when they finish, instead of sometimes staying stuck on "Scanning…" until an unrelated action (like toggling a color) happened to refresh it' },
-                { type: 'fixed', text: 'Ghost Palette Color Search\'s "Sync Ghost With Selected Color" button (under the image group dropdown) works again once Ghost++ is enabled — it now drives Ghost++\'s own focused template instead of the native color palette, which Ghost++ leaves empty' },
-                { type: 'fixed', text: 'Ghost++: a guild template loaded via the guild menu\'s "Set as Ghost" now shows its preview thumbnail and full Template Settings panel like any other template; its position is always locked (checkbox forced on and disabled) since guild templates can\'t be moved from this UI' },
-                { type: 'fixed', text: 'Ghost++: worked around a Firefox-only CSS Grid bug where the color palette and Templates grids could collapse/stack their cells on top of each other (instead of showing squares) once the side panel got narrow' },
-                { type: 'removed', text: 'Ghost++: removed the in-panel "Guild Templates" browsing section — the guild menu\'s own "Set as Ghost" button remains fully supported for loading a guild project into Ghost++' },
-                { type: 'changed', text: 'Ghost++ View Settings: "Auto-hide unfocused templates" is now on by default and renamed to "Only show current template on map"' },
-                { type: 'fixed', text: 'Ghost++: reopening the panel repeatedly no longer gets progressively slower — the panel\'s content areas are now built once instead of torn down and rebuilt on every open, which was silently piling up duplicate event listeners the longer a session went on (worse with a larger template library)' },
-                { type: 'fixed', text: 'Ghost++: the left panel\'s header and every section\'s horizontal divider now reach the true edge of the panel instead of stopping short — an ambient padding rule (plus a redundant, unused scrollbar reservation) on the panel container was insetting content that should have spanned edge to edge' },
-                { type: 'changed', text: 'Ghost++ palette: "Get hex values", "Filters", and the Sort dropdown now have centered text' },
-                { type: 'changed', text: 'Ghost++ palette: the bulk color-selection buttons are now three clearer rows — Enable all/Disable all, Enable owned/Enable filtered, Match palette/Set palette — instead of one row of terse labels' },
-                { type: 'added', text: 'Ghost++ palette: new "Enable filtered" button — enables only the colors currently matching your search/filters and disables the rest' },
-                { type: 'fixed', text: 'Ghost++ Progress: a template that was already loaded before you refreshed the page now automatically scans the first time you open Ghost++, instead of sitting with no progress shown until you manually click Scan or switch templates away and back' },
-                { type: 'fixed', text: 'Ghost++: the Place/Unset/Go to/Preview button row now wraps onto extra lines as you drag the panel splitter narrower, instead of overflowing past the right panel\'s edge and disappearing behind the left panel' },
-                { type: 'added', text: 'Ghost++: the drop zone now has an "or load from a URL" option alongside drop/paste/click-to-choose, matching the legacy Ghost Template Manager\'s own URL upload — paste an image or exported .json template URL and it ingests the same way a local file would' },
-            ]
-        },
-        {
-            version: '1.8.2',
-            date: '2026-06-15',
-            items: [
-                { type: 'fixed', text: 'Keyboard Shortcuts: Ctrl+Shift+P now reliably opens the GeoPixelcons++ Settings modal without conflicting with the site\'s H shortcut; saved copies of the old Ctrl+Shift+H default migrate automatically' },
-            ]
-        },
-        {
-            version: '1.8.1',
-            date: '2026-06-15',
-            items: [
-                { type: 'fixed', text: 'Guild Search Button: the search control now expands to show its "Search Guilds" hover label like the other left-side submenu buttons' },
-            ]
-        },
-        {
-            version: '1.8.0',
-            date: '2026-06-15',
-            items: [
-                { type: 'added', text: 'GeoPixelcons++ Settings: new "Keybindings" tab to customise the keyboard shortcuts for "Open Settings" and "Toggle Map Movement Lock" — each has Ctrl / Shift checkboxes and a single key input; changes take effect after a page refresh' },
-                { type: 'changed', text: 'Ghost Palette Color Search: "Pixel count range" filter is now a checkbox called "Filter within pixel count…" matching the other filter options — checking it reveals the min / max inputs beneath' },
-                { type: 'added', text: 'Ghost Palette Color Search: new "Owned colors only" filter checkbox — hides all ghost palette colors not owned by the current user' },
-                { type: 'added', text: 'Region Screenshot: "Show Palette" button in the preview modal extracts all unique colors from the captured region, shows pixel counts per color, and provides a copy-to-clipboard hex list' },
-                { type: 'added', text: 'Guild Search Button: new extra extension — inserts a search icon button below the Guild menu button that opens the Guild Search modal, letting guild members search other guilds without leaving their own' },
-                { type: 'added', text: 'Log Out Button: new extra extension — appends a log-out icon button to the right controls panel; auto-hides while the user is signed out and reappears on login' },
-            ]
-        },
-        {
-            version: '1.7.0',
-            date: '2026-06-14',
-            items: [
-                { type: 'added', text: 'Theme Editor: light themes now have a "Marsh / Wetland (tufts)" control under Land & Nature — a visibility toggle plus opacity slider to hide or fade the grass-tuft texture that previously could not be removed or recolored' },
-                { type: 'added', text: 'Theme Editor: added a "Grass" color row under Land & Nature to recolor or hide the flat grass landcover tint' },
-                { type: 'added', text: 'Theme Editor: added a global "Road Width" slider under Roads that scales all road line widths (light and dark bases) while preserving zoom-based scaling' },
-                { type: 'changed', text: 'Theme Editor: light "Roads" controls now cover casings, ramps/links, service roads, bridges and tunnels (grouped by class) so orange road outlines can be fully hidden or recolored — previously the casing stayed visible' },
-                { type: 'added', text: 'Ghost Palette Color Search: added a "Pixel count range" (min/max) filter in the Filters dropdown to show only colors within a given pixel-count range' },
-                { type: 'added', text: 'Map Movement Lock: added a Ctrl+Shift+L keyboard shortcut to toggle the lock' },
-                { type: 'fixed', text: 'Ghost Template Manager: collapsing/expanding the preview panel no longer resets the modal\'s total width — it keeps the controls width fixed and only adds or removes the preview on the right' },
-            ]
-        },
-        {
-            version: '1.6.0',
-            date: '2026-06-01',
-            items: [
-                { type: 'added', text: 'GeoPixelcons++ main panel: added Ctrl+Shift+H keyboard shortcut to toggle the main dropdown panel open and closed' },
-            ]
-        },
-        {
-            version: '1.5.0',
-            date: '2026-05-25',
-            items: [
-                { type: 'added', text: 'Ghost Template Manager: added an "Enable owned and filtered" button beside "Enable filtered" that enables only owned ghost colors currently shown by the active search/filter controls' },
-                { type: 'added', text: 'Map Movement Lock: added a settings-controlled extension that creates a right-side lock button to freeze map panning and zooming until unlocked' },
-                { type: 'added', text: 'GeoPixelcons++ Settings: added a Mobile Compatibility toggle that disables draggable guild/ghost modals on mobile and makes the Ghost Menu UI Overhaul switch between controls and preview instead of squeezing both panels onscreen' },
-                { type: 'fixed', text: 'Ghost Template Manager: clicking "Place on Map" now temporarily hides the ghost menu overhaul so the map is unobstructed while choosing the ghost placement point' },
-                { type: 'changed', text: 'Map Movement Lock: locking movement now also suppresses page-wide browser scrolling so oversized UI cannot move the viewport separately from the map' },
-            ]
-        },
-        {
-            version: '1.4.0',
-            date: '2026-05-21',
-            items: [
-                { type: 'added', text: 'GeoPixelcons++ Settings: new "Remember ghost template position and size" toggle — when enabled, saves and restores the ghost template modal\'s on-screen position and size across page refreshes; requires Ghost Template Manager to be enabled' },
-                { type: 'changed', text: 'Ghost Palette Color Search: replaced the bulky multi-select list with a compact Filters dropdown of checkboxes; added "Hide in-progress colors" and "Hide unstarted colors" alongside the existing unmatched/completed filters' },
-                { type: 'changed', text: 'Ghost Palette Color Search: search is now a compact one-line textarea that also accepts space-separated and newline-separated terms, and "Show search results first" now sits directly below it' },
-                { type: 'added', text: 'Ghost Palette Color Search: new wheelable "Sort by" dropdown — sort by most/least used, most/least remaining, most/least percent remaining, or color hex; returning to Most used now re-sorts correctly after other methods' },
-                { type: 'changed', text: 'Ghost Palette Color Search: Sort by is now self-labeled inside the dropdown text, matching the compact Filters control without a separate external label' },
-                { type: 'changed', text: 'Ghost Palette Color Search: Filters and Sort by now stack vertically based on the actual search panel width, so narrowing the Ghost Menu UI Overhaul left panel moves Sort by below Filters even on wide screens' },
-                { type: 'changed', text: 'Ghost Palette Color Search: progress-dependent filters and sort methods now hide automatically until placed/total ghost progress stats are detected, while search, unmatched filtering, most/least used, and color sorting remain available' },
-                { type: 'changed', text: 'Ghost Palette Color Search: "Enable filtered" now enables the colors currently visible in the ghost palette and disables hidden colors, so it works with search plus every filter combination' },
-                { type: 'fixed', text: 'Ghost Template Manager: "Remember ghost template position and size" now reapplies saved geometry after the modal layout initializes and after the native open button runs, preventing the default centered size from overwriting saved placement' },
-                { type: 'changed', text: 'Ghost Template Manager: the middle divider in the Ghost Menu UI Overhaul modal can now be dragged from roughly 5% to 95% of the modal width, allowing either side to be nearly minimized or maximized' },
-                { type: 'fixed', text: 'Ghost Template Manager: bottom-right modal resizing now preserves the current left/right split ratio so the whole modal feels like it is resizing instead of only expanding the left panel' },
-                { type: 'added', text: 'Ghost Template Manager: Recent thumbnails now show compact inline more/less tiles when history has more than 10 images, expanding from 10 to 50 recent templates in a scrollable fixed-square grid' },
-                { type: 'added', text: 'Region Screenshot: preview modal now has a Background selector with the existing transparent export plus a new solid color option; the chosen color applies to preview, download, and clipboard copy' },
-                { type: 'changed', text: 'Region Screenshot: Background mode and solid color are now remembered between screenshots, including silent downloads, so repeated captures reuse the last chosen background' },
-                { type: 'added', text: 'Bulk Purchase Colors: the profile queue now has the same sorting methods as the ghost palette controls, including wheel-to-change sorting and ghost-progress-aware remaining/% remaining options' },
-                { type: 'changed', text: 'Bulk Purchase Colors: profile queue rows and the queue Sort by dropdown now use Tailwind-compatible theme colors so they match GeoPixels++ Simple Black and other site themes; ghost counts now show color-formatted total, placed/total, and completion percentage' },
-            ]
-        },
-        {
-            version: '1.3.25',
-            date: '2026-05-18',
-            items: [
-                { type: 'added', text: 'Ghost Template Manager: added a draggable horizontal divider between the preview image and the action buttons — drag up/down to freely set the preview height, overriding the default aspect-ratio sizing' },
-            ]
-        },
-        {
-            version: '1.3.24',
-            date: '2026-05-18',
-            items: [
-                { type: 'fixed', text: 'Ghost Template Manager: preview image container now uses aspect-ratio (4:3) instead of a fixed 210px height, so the preview scales taller as the user widens the right panel with the splitter' },
-            ]
-        },
-        {
-            version: '1.3.23',
-            date: '2026-05-18',
-            items: [
-                { type: 'added', text: 'Ghost Template Manager: added a draggable panel splitter on the left edge of the preview panel — drag left to widen the right panel (giving the image preview more space), drag right to shrink it; width is remembered across collapse/expand cycles' },
-            ]
-        },
-        {
-            version: '1.3.22',
-            date: '2026-05-17',
-            items: [
-                { type: 'added', text: 'Ghost Palette Color Search: new ♻️ \'Sync Ghost With Selected Color\' toggle button injected into the Image Tools (🖼️) dropdown — when active (green), changing the selected paint color automatically enables only that color in the ghost palette and disables all others; ignored if the color is not in the template' },
-                { type: 'added', text: 'Ghost Palette Color Search: Sync Ghost button is hidden by default; enabled via a new ♻️ Sync Ghost With Selected Color row in the Extensions tab (under Additional Extensions), with the same green/red state styling as other extension rows' },
-                { type: 'changed', text: 'Settings modal — Extra Settings tab: replaced all nine per-row description divs with compact inline ❓ tooltip icons; hovering shows the description in a floating tooltip, significantly reducing the tab height' },
-                { type: 'changed', text: 'Settings modal — Extensions tab: removed the 🟢/🔴/🟡 status dot from all feature and extension toggle rows; enabled/disabled state is already conveyed by the toggle switch color' },
-            ]
-        },
-        {
-            version: '1.3.21',
-            date: '2026-05-14',
-            items: [
-                { type: 'fixed', text: 'Start Shift Lock: the Find Art button now works correctly when shift-lock is active — FindRandomArt is patched to temporarily call toggleShiftDown() around each invocation, since shiftDown is a closure variable that cannot be overridden directly' },
-            ]
-        },
-        {
-            version: '1.3.20',
-            date: '2026-05-13',
-            items: [
-                { type: 'fixed', text: 'Ghost Template Manager (overhaul): the bottom-right resize handle now correctly adjusts the modal width while the preview panel is collapsed, updating the collapsed width variable so the CSS rule does not block the resize' },
-            ]
-        },
-        {
-            version: '1.3.19',
-            date: '2026-05-13',
-            items: [
-                { type: 'fixed', text: 'Ghost Template Manager (overhaul): rebuilt the Collapse preview / Expand preview animation so the modal and right preview panel resize together using a coordinated CSS state, avoiding the left-panel jump/reflow jank during toggles' },
-            ]
-        },
-        {
-            version: '1.3.18',
-            date: '2026-05-13',
-            items: [
-                { type: 'fixed', text: 'Ghost Template Manager (overhaul): action buttons (Toggle All, Set Palette, Match My Palette, Bulk Purchase Colors, Enable Only Owned Ghost Colors, Get/Set Ghost Colors, Enable filtered) no longer wrap text — long labels truncate with ellipsis and the full text appears on hover' },
-                { type: 'fixed', text: 'Ghost Template Manager (overhaul): clicking "Collapse preview" now shrinks the entire modal instead of expanding the left panel to fill the freed space; the modal width is restored when the right panel is re-expanded' },
-            ]
-        },
-        {
-            version: '1.3.17',
-            date: '2026-05-13',
-            items: [
-                { type: 'fixed', text: 'Ghost Template Manager: importing a JSON history export then immediately re-opening history no longer reverses the order — entries are now inserted oldest-first so the newest-first display order is preserved after import' },
-                { type: 'fixed', text: 'Ghost Template Manager: loading a template from the history modal (card click or Load & Go To) now moves that entry to the top of history to reflect recency; the recent-image strip (Ghost Menu UI Overhaul) is also refreshed to stay in sync' },
-                { type: 'fixed', text: 'Ghost Template Manager: clicking a recent-image thumbnail now promotes that entry to the top of history and immediately refreshes the recent strip so the order stays accurate' },
-            ]
-        },
-        {
-            version: '1.3.16',
-            date: '2026-05-12',
-            items: [
-                { type: 'added', text: 'Ghost Template Manager: new "Ghost Menu UI Overhaul" setting (off by default) — when enabled, removes the ✚₊ collapse toggle injected by geopixels++, makes all its hidden buttons permanently visible, and applies a unified flat slate styling to every action button under the ghost palette container' },
-                { type: 'changed', text: 'Ghost Palette Color Search: removed the ✅ emoji from the "Enable filtered" button and moved it out of the search filter box into its own row above the search container, closer to the other ghost color enable/disable buttons' },
-                { type: 'added', text: 'Ghost Template Manager: full modal layout overhaul (requires "Ghost Menu UI Overhaul") — widens the modal to a two-column layout with a collapsible right panel; image preview, action buttons (URL / File / History / Save Pos / Place on Map / Clear Image), and recent-image history are moved to the right panel; left panel retains scroll content (progress, filter controls, color palette)' },
-                { type: 'added', text: 'Ghost Palette Color Search: "Hide completed colors" checkbox — when checked, hides all color swatches whose geopixels++ progress badge shows 100% (detected from the multiline title set by the Refresh % button); works independently of and combines with the existing "Hide unmatched colors" filter' },
-                { type: 'added', text: 'Ghost Template Manager: modal is draggable from the header bar and all 4 edges (grab cursor feedback); resizable from the bottom-right SE corner handle only (guild modal pattern); initial size 800×75vh; conflicting Tailwind classes stripped so resize works without !important fights' },
-                { type: 'fixed', text: 'Ghost Template Manager: ghostColorPalette max-height (Tailwind max-h-48) overridden so the palette expands freely with its content instead of capping at 192px' },
-                { type: 'fixed', text: 'Ghost Template Manager: recent-image grid rows no longer spread to fill the panel height — align-content:start packs them to the top' },
-                { type: 'fixed', text: 'Ghost Template Manager: close button was invisible (bg-white on bg-white header); now theme-aware with transparent background and visible hover state; falls back to a freshly created button if the site\'s onclick selector returns null' },
-                { type: 'fixed', text: 'Ghost Template Manager: preview image was not showing — container detection was matching the outermost ancestor div instead of the direct parent of #ghostPreviewImage; fixed to use parentElement of the image itself' },
-            ]
-        },
-        {
-            version: '1.3.15',
-            date: '2026-05-11',
-            items: [
-                { type: 'changed', text: 'Source refactored into modular build system (src/ + build.js) — no functional changes for end users; versioned output files are unchanged' },
-            ]
-        },
-        {
-            version: '1.3.14',
-            date: '2026-05-11',
-            items: [
-                { type: 'added', text: 'Map Markers: re-added GIF support — upload animated GIFs as map markers; rendered as a live DOM overlay (positioned relative to the map container, using CSS-pixel coordinates to fix the zoom-level skew bug) so animation plays correctly while the canvas handles static images as before' },
-            ]
-        },
-        {
-            version: '1.3.13',
-            date: '2026-05-10',
-            items: [
-                { type: 'removed', text: 'Map Markers: removed GIF and MP4/video upload support — file picker now accepts PNG/JPEG/WebP only; the Video URL button has been removed; all GIF/video overlay rendering code has been eliminated' },
-            ]
-        },
-        {
-            version: '1.3.12',
-            date: '2026-05-10',
-            items: [
-                { type: 'changed', text: 'Map Markers: compact card view is now the default on open' },
-                { type: 'fixed', text: 'Map Markers: drag-to-sort handle in full card view no longer blocks the opacity slider — only the ⠇ grip icon initiates a drag; the rest of the card is fully interactive' },
-                { type: 'fixed', text: 'Map Markers: uploaded MP4/WebM video markers now render visibly — the data URL is converted to a blob URL before being set as the video src (browsers silently fail to play large data-URL videos); autoplay is deferred until after the element is in the DOM' },
-                { type: 'fixed', text: 'Map Markers: GIF overlays no longer compress horizontally when zooming — removed contain:strict from the overlay container, which was preventing objectFit from applying correctly to img elements inside a CSS containment context' },
-            ]
-        },
-        {
-            version: '1.3.11',
-            date: '2026-05-10',
-            items: [
-                { type: 'added', text: 'Ghost Palette Color Search: \u201cEnable filtered\u201d button next to \u201cHide unmatched colors\u201d \u2014 when clicked, every color whose hex matches the current search terms is enabled in the ghost palette and every non-matching color is disabled; also clears the \u201cShow All\u201d (disable filter) toggle if it was active' },
-                { type: 'fixed', text: 'Map Markers: YouTube markers no longer use an <iframe> (blocked by site CSP frame-src) — now renders as a clickable thumbnail overlay (thumbnail fetched via GM_xmlhttpRequest to bypass img-src CSP); clicking opens the video in a new tab' },
-                { type: 'removed', text: 'Map Markers: YouTube embed markers removed — the site CSP blocks both iframe embedding and direct thumbnail image loading; the workaround was too limited to be useful' },
-            ]
-        },
-        {
-            version: '1.3.10',
-            date: '2026-05-10',
-            items: [
-                { type: 'fixed', text: 'Map Markers: image/GIF/video data now stored in IndexedDB instead of GM_setValue — eliminates the "Message exceeded maximum allowed size of 64MiB" Chrome extension runtime error that occurred when many large images were stored, which blocked all other Tampermonkey userscripts from loading' },
-                { type: 'added', text: 'Map Markers: automatic one-time migration — existing marker images stored in the old GM_setValue keys are moved to IndexedDB on first load and the old keys are cleaned up' },
-            ]
-        },
-        {
-            version: '1.3.9',
-            date: '2026-05-10',
-            items: [
-                { type: 'added', text: 'Map Markers: GIF and MP4 embeds — upload animated GIFs or MP4 videos as map markers; rendered as live DOM overlays so animation/playback is preserved (GIF plays, video autoplays muted/looped)' },
-                { type: 'added', text: 'Map Markers: drag-to-sort — grab the ⠿ handle on any marker card and drag it up or down to reorder the marker rendering/list order; new order is persisted immediately' },
-                { type: 'added', text: 'Map Markers: compact card view — toggle button in the modal header switches to a condensed single-row view showing thumbnail, name, and coordinates only; clicking any compact card expands it in-place to reveal the full controls' },
-            ]
-        },
-        {
-            version: '1.3.8',
-            date: '2026-05-10',
-            items: [
-                { type: 'added', text: 'Smooth Zoom Buttons: new extra setting (on by default) — replaces the native +/− zoom buttons with a smooth zoom control: vertical slider, exact value input box, hold-to-repeat ± buttons, and scroll-wheel zoom on the widget' },
-            ]
-        },
-        {
-            version: '1.3.7',
-            date: '2026-05-10',
-            items: [
-                { type: 'added', text: 'Map Markers: new feature \u2014 upload any PNG/JPEG/WebP/GIF image and place it as a persistent sticker on the map canvas; images scale and translate with the map in real time using the same grid coordinate system as Censor rects in GeoPixels++' },
-                { type: 'added', text: 'Map Markers: \u201cPlace on Map\u201d button enters placement mode for a specific marker \u2014 hold and drag to define the bounding box; click without dragging is rejected with an instructional message' },
-                { type: 'added', text: 'Map Markers: Hold Shift during placement drag to lock the image\u2019s natural aspect ratio; per-marker \ud83d\udd12/\ud83d\udd13 toggle persists the lock preference for future edits' },
-                { type: 'added', text: 'Map Markers: \u201cEdit\u201d button shows 8 fixed-size handles (4 corners + 4 edge midpoints) for resizing/stretching; handles are a consistent 6\u202fpx radius regardless of map zoom level; corner drags respect the Shift / lock-aspect setting, edge midpoints stretch freely' },
-                { type: 'added', text: 'Map Markers: draggable management modal with per-image thumbnail, name input, opacity slider, visibility toggle, Place / Edit / Remove actions, and placement status' },
-                { type: 'added', text: 'Map Markers: images and placement state persisted via GM_setValue \u2014 survive page refreshes; image data stored per-marker under separate keys to keep the metadata payload small' },
-            ]
-        },
-        {
-            version: '1.3.6',
-            date: '2026-05-09',
-            items: [
-                { type: 'fixed', text: 'Ghost Template Manager: loading from Image History with encoded coords placed the image at the old position \u2014 root cause: applyCoordinatesToGame called initializeGhostFromStorage before the game\'s FileReader had written ghostImageData to localStorage, so it returned early; fix: write ghostImageCoords immediately, then poll until BOTH the place button is re-enabled AND ghostImageData is present before calling initializeGhostFromStorage' },
-                { type: 'fixed', text: 'Ghost Template Manager: \u2018Go To\u2019 button said \u201cNo ghost image template currently set\u201d after loading from History \u2014 ghostImageCoords is now written before the poll starts so it is always available' },
-                { type: 'fixed', text: 'Ghost Template Manager: loading a new image with no encoded position cleared ghostImageCoords from localStorage \u2014 if the user had manually placed a previous image the overlay appeared positioned but saving produced no coords; coords are now only cleared by the explicit Clear button' },
-                { type: 'fixed', text: 'Ghost Template Manager: \u2018Go To\u2019 button in the panel said \u201cNo ghost image template currently set\u201d after loading from History because ghostImageTopLeft (in-memory, page scope) was never set by the race-losing initializeGhostFromStorage call \u2014 fixed by the same direct-assignment approach above' },
-                { type: 'fixed', text: 'Region Screenshot: screenshot filenames now use local time instead of UTC \u2014 falls back to UTC if local time formatting fails' },
-            ]
-        },
-        {
-            version: '1.3.5',
-            date: '2026-05-08',
-            items: [
-                { type: 'changed', text: 'Paint Brush Swap: reduced to a single resize handle \u2014 top-right corner when the paint menu is at the bottom (default), bottom-right corner when the paint menu is docked to the top; height drag direction flips accordingly' },
-                { type: 'added', text: 'Paint Brush Swap: \u21BA reset-size button in the footer clears the stored width/height and restores the dropdown to its natural size' },
-            ]
-        },
-        {
-            version: '1.3.4',
-            date: '2026-05-08',
-            items: [
-                { type: 'fixed', text: 'Paint Brush Swap: collapsed brush dropdown was intercepting canvas clicks after any resize drag \u2014 the div retained its physical footprint despite being visually hidden; fixed with pointer-events:none on the closed state and pointer-events:auto on .open' },
-                { type: 'fixed', text: 'Paint Brush Swap: resize drag was laggy because the CSS max-height transition kept firing on every mousemove; transitions are now disabled for the duration of the drag via a .brush-swap-resizing class and restored on mouseup' },
-            ]
-        },
-        {
-            version: '1.3.3',
-            date: '2026-05-08',
-            items: [
-                { type: 'fixed', text: 'Paint Brush Swap: resize handles on the brush dropdown were jittery and drifting \u2014 now use capture-phase listeners, a single start-size snapshot, and set explicit width alongside maxWidth/maxHeight to match the guild panel resize behavior' },
-            ]
-        },
-        {
-            version: '1.3.2',
-            date: '2026-05-08',
-            items: [
-                { type: 'changed', text: 'Paint Brush Swap \u2014 Export: brush list now shows as a scrollable checklist with checkboxes; Select All / Select None controls; JSON output and Copy/Download actions only include checked brushes; header updates live to show selection count' },
-                { type: 'changed', text: 'Paint Brush Swap \u2014 Import: JSON is parsed on input/file-upload and immediately rendered as a scrollable checklist; only checked brushes are committed when clicking \u201cImport Selected\u201d; invalid entries still reported with a count' },
-            ]
-        },
-        {
-            version: '1.3.1',
-            date: '2026-05-08',
-            items: [
-                { type: 'changed', text: 'Paint Brush Swap: Export/Import footer buttons now show "📤 Export" and "📥 Import" labels instead of bare arrows — same height, wider to fit the text' },
-            ]
-        },
-        {
-            version: '1.3.0',
-            date: '2026-05-07',
-            items: [
-                { type: 'added', text: 'Paint Brush Swap: Export Brushes \u2014 \u2B06 button at the bottom of the brush dropdown opens a modal with the full brush list as JSON; copy to clipboard or download as a .json file' },
-                { type: 'added', text: 'Paint Brush Swap: Import Brushes \u2014 \u2B07 button opens a modal where you can paste JSON or upload a .json file; imported brushes are appended to your existing list (no overwrites), invalid entries are skipped with a count' },
-            ]
-        },
-        {
-            version: '1.2.2',
-            date: '2026-05-07',
-            items: [
-                { type: 'fixed', text: 'Ghost Template Manager: loading a template from Image History that was saved without coordinates threw "parameter 1 is not of type File" — images retrieved from IndexedDB are Blobs, not Files; when no encoded position is decoded the blob is now wrapped in a File before being passed to DataTransfer' },
-            ]
-        },
-        {
-            version: '1.2.1',
-            date: '2026-05-06',
-            items: [
-                { type: 'fixed', text: 'Debug System: applyCoordinatesToGame now logs to the debug file when the place button never becomes enabled (5s timeout) or when initializeGhostFromStorage is missing from page scope — both are silent failures that previously produced no debug output' },
-                { type: 'fixed', text: 'Debug System: IndexedDB open failure now rejects with a real Error object (was a bare string) and is captured in the debug log, making DB unavailability visible' },
-                { type: 'fixed', text: 'Debug System: HistoryManager.getAll transaction errors now reject (instead of hanging forever) and are captured in the debug log' },
-                { type: 'fixed', text: 'Debug System: cleanCanvas.toBlob inside processAndLoadImage now has a 10s timeout — if the browser never calls the callback the hang is caught, logged, and the load fails gracefully instead of stalling silently' },
-            ]
-        },
-        {
-            version: '1.2.0',
-            date: '2026-05-06',
-            items: [
-                { type: 'added', text: 'Debug System: new "Enable Debugging" toggle in Settings — when on, a "Debug Logs" button appears in the dropdown that exports a timestamped .txt log of all caught errors with their UI component, message, and stack trace' },
-                { type: 'added', text: 'Debug System: all feature initialization catch blocks, Ghost Template Manager operations (processAndLoadImage, URL upload, Save Pos, Auto-Cache, Export, Import history), and card interactions now feed into dbgPush when debugging is enabled' },
-            ]
-        },
-        {
-            version: '1.1.9',
-            date: '2026-04-26',
-            items: [
-                { type: 'fixed', text: 'Guild XP Tracker: player markers on map showed numeric user IDs instead of display names — buildPlayerMarkerData was using the dict key (now a numeric ID) as the name; fixed to use data.name with key as fallback' },
-                { type: 'added', text: 'Ghost Template Manager: selective export in Image History — ☐ per-card checkbox, Select All / Select None buttons, and "Export Selected" exports only checked templates (same JSON format; compatible with import); "Export All" removed in favour of Select All + Export Selected' },
-            ]
-        },
-        {
-            version: '1.1.8',
-            date: '2026-04-26',
-            items: [
-                { type: 'fixed', text: 'Auto-Hover Menus: menuGroupBtn and modGroupBtn have class="... relative ..." on the button element itself — button.closest(\'.relative\') returned the button instead of the wrapper div, so parent/dropdown/isMenuOpen were all wrong and every button→dropdown mousemove re-toggled the menu closed; fixed by using button.closest(\'div.relative\'); also added _gpcOpened flag + wrapper mouseleave guard as a defensive layer against re-clicks on re-hover' },
-                { type: 'fixed', text: 'Guild XP Tracker: users who rename no longer appear as LEFT + JOINED — snapshots now key by numeric user ID; display name is stored separately and stays current' },
-                { type: 'fixed', text: 'Guild XP Tracker: one-time migration auto-converts old name-keyed snapshots to ID-keyed format so existing history remains valid' },
-                { type: 'fixed', text: 'Brush Editor (Opera GX failsafe — pending end-user validation): after panel closes, overlay gets pointer-events:none + visibility:hidden to prevent ghost click-through on browsers that may not apply Tailwind hidden reliably' },
-                { type: 'added', text: 'Brush Editor: left-click (or drag) immediately activates cells; right-click (or drag) erases — no toggle delay' },
-                { type: 'added', text: 'Brush Editor: "Fill All" button beside "Reset Active Brush" — instantly activates every cell in the grid' },
-            ]
-        },
-        {
-            version: '1.1.7',
-            date: '2026-04-19',
-            items: [
-                { type: 'added', text: 'Setting: Disable Group Noise — permanently unchecks and grays out the "Group Noise" toggle in the ghost modal' },
-                { type: 'added', text: 'Setting: Start in Shift Lock — auto-enables Shift Lock on page load' },
-                { type: 'added', text: 'Setting: Start in Inspect Mode — auto-switches to Inspect Mode on page load' },
-                { type: 'added', text: 'Changelog modal accessible from the GeoPixelcons++ dropdown menu' },
-            ]
-        },
-        {
-            version: '1.1.6',
-            date: '2026-04-19',
-            items: [
-                { type: 'renamed', text: 'Extension: "Janny Tools" renamed to "Janitor View" throughout' },
-                { type: 'added', text: 'Setting: Compact Paint Controls — moves ✕ close and 🖌️ brushes buttons above the paint modal as compact icons' },
-                { type: 'added', text: 'Compact brush button forwards scroll-to-swap wheel events' },
-                { type: 'added', text: 'Compact brush dropdown repositioned via fixed positioning on document.body to avoid transform issues' },
-                { type: 'added', text: 'Compact ✕ button positioned absolutely to the right of the topBar, isolated from centered buttons' },
-                { type: 'improved', text: 'Ghost template colors now sorted by pixel count (most used → least used) in both bulk purchase paths' },
-                { type: 'added', text: 'Bulk purchase modal and profile queue now show ghost template pixel counts per color (purple labels)' },
-                { type: 'added', text: 'Legend in bulk purchase modal: "Purple numbers = pixels used in the loaded ghost template"' },
-                { type: 'added', text: 'Ghost palette MutationObserver auto-refreshes queue ghost counts when template is loaded/unloaded' },
-            ]
-        },
-        {
-            version: '1.1.4',
-            date: '2026-04-18',
-            items: [
-                { type: 'added', text: 'Extension: Janitor View — reveals the hidden moderation button for janitors/moderators' },
-                { type: 'fixed', text: 'VERSION constant now correctly synced with @version header (was stuck at 1.0.3)' },
-            ]
-        },
-        {
-            version: '1.1.3',
-            date: '2026-04-17',
-            items: [
-                { type: 'note', text: 'Version bump — identical to 1.0.3 (header version sync)' },
-            ]
-        },
-        {
-            version: '1.0.3',
-            date: '2026-04-17',
-            items: [
-                { type: 'fixed', text: 'Guild Overhaul: auto-center panel on open — fixes draggable guild panel getting stuck off-screen' },
-                { type: 'improved', text: 'Bulk Purchase: newly purchased colors are now automatically added to the active palette' },
-            ]
-        },
-        {
-            version: '1.0.2',
-            date: '2026-04-16',
-            items: [
-                { type: 'added', text: 'Paint Brush Swap: click-to-expand brush preview grids (36×36 → 120×120)' },
-                { type: 'added', text: 'Brush preview tooltip on hover ("click to expand")' },
-                { type: 'fixed', text: 'Region Screenshot & Regions Highscore: no longer re-enable doubleClickZoom (respects site default)' },
-            ]
-        },
-        {
-            version: '1.0.0',
-            date: '2026-04-15',
-            items: [
-                { type: 'note', text: 'Initial release — unified enhancement suite' },
-                { type: 'added', text: 'Features: Bulk Purchase Colors, Ghost Palette Search, Ghost Template Manager, Guild Overhaul, Paint Menu Controls, Paint Brush Swap, Region Screenshot, Regions Highscore, Theme Editor' },
-                { type: 'added', text: 'Extensions: Auto-open Menus on Hover, Auto-Go to Last Location, Hover Labels' },
-                { type: 'added', text: 'Settings modal with per-feature toggles, status indicators, and emoji icon option' },
-            ]
-        },
     ];
 
-    function showChangelog() {
+    function recentReleases(today = new Date()) {
+        const year = today.getUTCFullYear();
+        const month = today.getUTCMonth() - 3;
+        const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+        const cutoff = new Date(Date.UTC(year, month, Math.min(today.getUTCDate(), lastDay)));
+        const earliest = cutoff.toISOString().slice(0, 10);
+        return CHANGELOG.filter(release => release.date >= earliest);
+    }
+
+    function showUpdateAnnouncement() {
+        function showIfNew() {
+            if (GM_getValue('gpc-announcements-disabled', false)) return;
+            if (GM_getValue('gpc-announcement-version', '') === VERSION) return;
+            showChangelog(true);
+            GM_setValue('gpc-announcement-version', VERSION);
+        }
+        if (navigator.locks) return navigator.locks.request('gpc-update-announcement', showIfNew);
+        showIfNew();
+    }
+
+    function showChangelog(announcement = false) {
+        const releases = announcement ? CHANGELOG.slice(0, 1) : recentReleases();
         const existing = document.getElementById('gpc-changelog-modal');
         if (existing) existing.remove();
 
         const dark = isDarkMode();
         const overlay = document.createElement('div');
         overlay.id = 'gpc-changelog-modal';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-labelledby', 'gpc-changelog-title');
         overlay.style.cssText = 'position:fixed;inset:0;z-index:100001;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);';
 
         const TYPE_COLORS = {
@@ -2555,10 +1748,12 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         `;
         const title = document.createElement('h2');
         title.style.cssText = 'margin:0;font-size:1.25rem;font-weight:700;';
-        title.textContent = '📋 Changelog';
+        title.id = 'gpc-changelog-title';
+        title.textContent = announcement ? 'What’s new in GeoPixelcons++' : '📋 Changelog';
         const closeBtn = document.createElement('button');
         closeBtn.style.cssText = `width:2rem;height:2rem;border-radius:50%;border:none;background:${dark ? '#45475a' : '#f1f5f9'};cursor:pointer;font-size:1rem;display:flex;align-items:center;justify-content:center;color:${dark ? '#cdd6f4' : '#64748b'};`;
         closeBtn.textContent = '✕';
+        closeBtn.setAttribute('aria-label', 'Close');
         closeBtn.addEventListener('click', () => overlay.remove());
         header.appendChild(title);
         header.appendChild(closeBtn);
@@ -2567,7 +1762,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         // ── Filter bar ────────────────────────────────────────────────
         // Collect every type that actually appears in the changelog data
         const allTypes = [...new Set(
-            CHANGELOG.flatMap(r => r.items.map(it => it.type))
+            releases.flatMap(r => r.items.map(it => it.type))
         )];
         // Canonical display order; unknown types appended at the end
         const typeOrder = ['added','fixed','improved','changed','removed','renamed','note'];
@@ -2616,16 +1811,16 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             filterBar.appendChild(chip);
         });
 
-        modal.appendChild(filterBar);
+        if (!announcement && releases.length) modal.appendChild(filterBar);
 
         // Body (scrollable)
         const body = document.createElement('div');
         body.style.cssText = 'overflow-y:auto;padding:16px 24px 24px;flex:1;';
 
-        CHANGELOG.forEach((release, i) => {
+        releases.forEach((release, i) => {
             const section = document.createElement('div');
             section.dataset.clSection = release.version;
-            section.style.cssText = `margin-bottom:${i < CHANGELOG.length - 1 ? '20px' : '0'};`;
+            section.style.cssText = `margin-bottom:${i < releases.length - 1 ? '20px' : '0'};`;
 
             const versionHeader = document.createElement('div');
             versionHeader.style.cssText = `display:flex;align-items:center;gap:10px;margin-bottom:10px;`;
@@ -2661,7 +1856,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 section.appendChild(row);
             });
 
-            if (i < CHANGELOG.length - 1) {
+            if (i < releases.length - 1) {
                 const divider = document.createElement('div');
                 divider.style.cssText = `height:1px;background:${dark ? '#45475a' : '#e2e8f0'};margin-top:16px;`;
                 section.appendChild(divider);
@@ -2671,9 +1866,35 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         });
 
         modal.appendChild(body);
+        const footer = document.createElement('div');
+        footer.style.cssText = `padding:12px 24px;border-top:1px solid ${dark ? '#45475a' : '#e2e8f0'};display:grid;gap:10px;font-size:.85rem;`;
+        const archive = document.createElement('a');
+        archive.href = 'https://github.com/atharray/geopixelcons-library/releases';
+        archive.target = '_blank';
+        archive.rel = 'noopener noreferrer';
+        archive.textContent = 'All releases on GitHub ↗';
+        archive.style.color = dark ? '#89b4fa' : '#1d4ed8';
+        footer.appendChild(archive);
+        if (announcement) {
+            const label = document.createElement('label');
+            label.style.cssText = 'display:flex;align-items:center;gap:8px;cursor:pointer;';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.addEventListener('change', () => GM_setValue('gpc-announcements-disabled', checkbox.checked));
+            label.append(checkbox, 'never show Geopixelcons announcements again');
+            footer.appendChild(label);
+        }
+        modal.appendChild(footer);
         overlay.appendChild(modal);
         overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
         document.body.appendChild(overlay);
+        overlay.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                event.stopPropagation();
+                overlay.remove();
+            }
+        });
+        closeBtn.focus();
     }
 
     // ============================================================
@@ -2686,6 +1907,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     }
 
     waitForControlsLeft((controlsLeft) => {
+        Promise.resolve().then(showUpdateAnnouncement).catch(err => console.warn('[GeoPixelcons++] Update announcement unavailable', err));
         // Create the group container
         const group = document.createElement('div');
         group.className = 'relative';
@@ -3311,7 +2533,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         dropdown.appendChild(makeSubBtn('⚙️', 'Settings...', createSettingsModal));
 
         // Changelog button (always visible)
-        dropdown.appendChild(makeSubBtn('📋', 'Changelog', showChangelog));
+        dropdown.appendChild(makeSubBtn('📋', 'Changelog', () => showChangelog()));
 
         // Debug Logs button — only shown when Enable Debugging is on.
         // Always exports, even with zero timestamped entries — dbgExport()
