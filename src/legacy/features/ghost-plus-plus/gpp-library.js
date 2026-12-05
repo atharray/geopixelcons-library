@@ -748,7 +748,10 @@
         card.appendChild(visBtn);
 
         card.addEventListener('click', () => {
-            if (template.id === gppState.focusedTemplateId) return;
+            if (template.id === gppState.focusedTemplateId) {
+                gppRestorePaintLayer(template);
+                return;
+            }
             (async () => {
                 await gppState.focusTemplate(template.id);
                 onChange();
@@ -1071,7 +1074,18 @@
         rtx.imageSmoothingEnabled = false;
         const cached = gppLibraryEnsureThumb(template);
         rtx.drawImage(cached.small, 0, 0, 22, 22);
-        row.appendChild(rowThumb);
+        const loadButton = document.createElement('button');
+        loadButton.type = 'button';
+        loadButton.title = 'Load ' + (template.name || 'template');
+        loadButton.setAttribute('aria-label', loadButton.title);
+        loadButton.style.cssText = 'display:flex;padding:0;border:0;background:transparent;cursor:pointer;';
+        loadButton.appendChild(rowThumb);
+        loadButton.addEventListener('click', async () => {
+            await gppState.focusTemplate(template.id);
+            ctx.renderList();
+            ctx.onChange();
+        });
+        row.appendChild(loadButton);
 
         const meta = document.createElement('div');
         meta.className = 'gpp-lib-row-meta';
@@ -1281,7 +1295,10 @@
         // currently selected template" behavior requested, ported from
         // GTM's card-body onclick.
         card.addEventListener('click', () => {
-            if (template.id === gppState.focusedTemplateId) return;
+            if (template.id === gppState.focusedTemplateId) {
+                gppRestorePaintLayer(template);
+                return;
+            }
             (async () => {
                 await gppState.focusTemplate(template.id);
                 ctx.renderList();

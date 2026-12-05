@@ -795,6 +795,7 @@
         }
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
+        gppRestorePaintLayer(template);
         gppSettings.focusedTemplateId = template.id;
         gppSaveSettings();
         gppTriggerLoadTimeScan(template);
@@ -916,6 +917,7 @@
         }
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
+        gppRestorePaintLayer(template);
         gppSettings.focusedTemplateId = template.id;
         gppSaveSettings();
         gppTriggerLoadTimeScan(template);
@@ -1115,9 +1117,20 @@
         if (typeof gppRendererSchedule === 'function') gppRendererSchedule();
     }
 
+    function gppRestorePaintLayer(template) {
+        if (!template?.lastPaintLayer) return;
+        const options = document.querySelectorAll('#paintLayerOptions [role="radio"], #paintLayerOptionsMobile [role="radio"]');
+        for (const option of options) {
+            if (option.textContent.trim() !== template.lastPaintLayer) continue;
+            if (option.getAttribute('aria-checked') !== 'true') option.click();
+            return;
+        }
+    }
+
     async function gppFocusTemplate(id) {
         const previousId = gppFocusedTemplateId;
         gppFocusedTemplateId = id;
+        gppRestorePaintLayer(gppGetFocusedTemplate());
         // Error/missing markers never follow a focus change: the previous
         // template's Show errors/Show missing toggles are switched off here
         // (before the guild early-return below, so it holds for every kind

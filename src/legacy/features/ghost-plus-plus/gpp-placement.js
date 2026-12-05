@@ -848,7 +848,7 @@
             ? gppEvalPageExpr('getEventById(' + eventId + ')?.name')
             : null;
         const selected = document.querySelector('#paintLayerOptions [aria-checked="true"], #paintLayerOptionsMobile [aria-checked="true"]');
-        template.lastPaintLayer = eventName || selected?.textContent.trim() || null;
+        template.lastPaintLayer = eventName || selected?.textContent.trim() || (eventId ? null : 'World');
     }
 
     async function gppShortcutCommitPosition(template, gridX, gridY) {

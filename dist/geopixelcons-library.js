@@ -1581,7 +1581,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             version: '2.21.0',
             date: '2026-12-05',
             items: [
-                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Look for 🎄 in Manage Templates to see which templates you last placed on the Christmas layer. Place one on the World layer again to clear its tree.' },
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Switch templates and Ghost++ switches to the saved paint layer for you. A 🎄 in Manage Templates marks templates last placed on Christmas.' },
                 { type: 'added', text: 'After each update, a popup shows you what’s new. You’ll see it once. To skip future popups, check the box at the bottom.' },
                 { type: 'changed', text: 'Open Changelog to catch up on the past three months. The tags tell you which extensions changed. For older notes, choose “All releases on GitHub.”' },
             ]
@@ -4541,6 +4541,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         }
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
+        gppRestorePaintLayer(template);
         gppSettings.focusedTemplateId = template.id;
         gppSaveSettings();
         gppTriggerLoadTimeScan(template);
@@ -4662,6 +4663,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         }
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
+        gppRestorePaintLayer(template);
         gppSettings.focusedTemplateId = template.id;
         gppSaveSettings();
         gppTriggerLoadTimeScan(template);
@@ -4861,9 +4863,20 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         if (typeof gppRendererSchedule === 'function') gppRendererSchedule();
     }
 
+    function gppRestorePaintLayer(template) {
+        if (!template?.lastPaintLayer) return;
+        const options = document.querySelectorAll('#paintLayerOptions [role="radio"], #paintLayerOptionsMobile [role="radio"]');
+        for (const option of options) {
+            if (option.textContent.trim() !== template.lastPaintLayer) continue;
+            if (option.getAttribute('aria-checked') !== 'true') option.click();
+            return;
+        }
+    }
+
     async function gppFocusTemplate(id) {
         const previousId = gppFocusedTemplateId;
         gppFocusedTemplateId = id;
+        gppRestorePaintLayer(gppGetFocusedTemplate());
         // Error/missing markers never follow a focus change: the previous
         // template's Show errors/Show missing toggles are switched off here
         // (before the guild early-return below, so it holds for every kind
@@ -9238,7 +9251,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             ? gppEvalPageExpr('getEventById(' + eventId + ')?.name')
             : null;
         const selected = document.querySelector('#paintLayerOptions [aria-checked="true"], #paintLayerOptionsMobile [aria-checked="true"]');
-        template.lastPaintLayer = eventName || selected?.textContent.trim() || null;
+        template.lastPaintLayer = eventName || selected?.textContent.trim() || (eventId ? null : 'World');
     }
 
     async function gppShortcutCommitPosition(template, gridX, gridY) {
@@ -13871,7 +13884,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         card.appendChild(visBtn);
 
         card.addEventListener('click', () => {
-            if (template.id === gppState.focusedTemplateId) return;
+            if (template.id === gppState.focusedTemplateId) {
+                gppRestorePaintLayer(template);
+                return;
+            }
             (async () => {
                 await gppState.focusTemplate(template.id);
                 onChange();
@@ -14194,7 +14210,18 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         rtx.imageSmoothingEnabled = false;
         const cached = gppLibraryEnsureThumb(template);
         rtx.drawImage(cached.small, 0, 0, 22, 22);
-        row.appendChild(rowThumb);
+        const loadButton = document.createElement('button');
+        loadButton.type = 'button';
+        loadButton.title = 'Load ' + (template.name || 'template');
+        loadButton.setAttribute('aria-label', loadButton.title);
+        loadButton.style.cssText = 'display:flex;padding:0;border:0;background:transparent;cursor:pointer;';
+        loadButton.appendChild(rowThumb);
+        loadButton.addEventListener('click', async () => {
+            await gppState.focusTemplate(template.id);
+            ctx.renderList();
+            ctx.onChange();
+        });
+        row.appendChild(loadButton);
 
         const meta = document.createElement('div');
         meta.className = 'gpp-lib-row-meta';
@@ -14404,7 +14431,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         // currently selected template" behavior requested, ported from
         // GTM's card-body onclick.
         card.addEventListener('click', () => {
-            if (template.id === gppState.focusedTemplateId) return;
+            if (template.id === gppState.focusedTemplateId) {
+                gppRestorePaintLayer(template);
+                return;
+            }
             (async () => {
                 await gppState.focusTemplate(template.id);
                 ctx.renderList();

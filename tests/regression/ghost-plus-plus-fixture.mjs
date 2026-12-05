@@ -680,6 +680,20 @@ function buildDriverScript() {
             }
         };
         const reload = async () => (await gppLoadTemplateLibrary()).find(t => t.id === subject.id);
+        const picker = document.createElement('div');
+        picker.id = 'paintLayerOptionsMobile';
+        let active = 'World';
+        for (const name of ['World', 'Christmas 2026']) {
+            const button = document.createElement('button');
+            button.textContent = name;
+            button.setAttribute('role', 'radio');
+            button.onclick = () => {
+                active = name;
+                for (const b of picker.children) b.setAttribute('aria-checked', String(b === button));
+            };
+            picker.appendChild(button);
+        }
+        document.body.appendChild(picker);
         try {
             check(subject, false);
             window.getSelectedEventId = () => 42;
@@ -687,9 +701,24 @@ function buildDriverScript() {
             await gppShortcutCommitPosition(subject, 7, 8);
             window.getSelectedEventId = () => null;
             check(await reload(), true);
+            template.lastPaintLayer = (await reload()).lastPaintLayer;
+            await gppState.focusTemplate(template.id);
+            if (active !== 'Christmas 2026') throw new Error('Christmas template did not select Christmas');
+            picker.firstChild.click();
             await gppShortcutCommitPosition(subject, 7, 8);
             check(await reload(), false);
+            template.lastPaintLayer = (await reload()).lastPaintLayer;
+            picker.lastChild.click();
+            await gppState.focusTemplate(template.id);
+            if (active !== 'World') throw new Error('World template did not restore World');
+            for (const unavailable of [null, 'Expired event']) {
+                template.lastPaintLayer = unavailable;
+                await gppState.focusTemplate(template.id);
+                if (active !== 'World') throw new Error('unavailable template layer changed the target');
+            }
         } finally {
+            picker.remove();
+            delete template.lastPaintLayer;
             delete window.getEventById;
             delete window.getSelectedEventId;
             await gppState.persistTemplateState(template);
