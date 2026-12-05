@@ -206,7 +206,7 @@
                     // explicit Unset silently resurrect the decoded position
                     // on the next reload, since null/undefined are equally
                     // falsy but mean very different things here.
-                    lastPaintLayer: state.lastPaintLayer || null,
+                    lastPaintLayer: state.lastPaintLayer || 'World',
                     position: ('position' in state) ? state.position : (decoded.position || null),
                     opacity: typeof state.opacity === 'number' ? state.opacity : 1,
                     locked: !!state.locked,
@@ -248,7 +248,7 @@
                 poorMatchPixelCount: core.poorMatchPixelCount,
                 sourceBlob: core.sourceBlob || null,
                 mask: state.mask ? new Uint32Array(state.mask) : core2.makeFullMask(core.palette.length, core.counts),
-                lastPaintLayer: state.lastPaintLayer || null,
+                lastPaintLayer: state.lastPaintLayer || 'World',
                 position: state.position || null,
                 // No separate "visible" flag — opacity<=0 IS hidden, opacity>0
                 // IS visible; a single mechanism, not two (see gpp-library.js's
@@ -793,7 +793,7 @@
             if (privateMatch) await gppRemoveSupersededPrivateTemplate(privateMatch);
             gppTemplates.push(template);
         }
-        template.lastPaintLayer ||= gppCurrentPaintLayerName();
+        template.lastPaintLayer ||= gppCurrentPaintLayerName() || 'World';
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);
@@ -916,7 +916,7 @@
             if (privateMatch) await gppRemoveSupersededPrivateTemplate(privateMatch);
             gppTemplates.push(template);
         }
-        template.lastPaintLayer ||= gppCurrentPaintLayerName();
+        template.lastPaintLayer ||= gppCurrentPaintLayerName() || 'World';
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);

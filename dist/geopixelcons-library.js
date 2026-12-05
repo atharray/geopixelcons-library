@@ -1624,6 +1624,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             version: '2.21.0',
             date: '2026-12-05',
             items: [
+                { type: 'fixed', extensions: ['Ghost++'], text: 'Open an older template and Ghost++ takes you back to World, even if you were just painting on Christmas.' },
                 { type: 'fixed', extensions: ['Painting Menu Overhaul'], text: 'Click anywhere on the template thumbnail to switch between your palette and template controls. Use the info button for a larger preview.' },
                 { type: 'added', extensions: ['Paint Menu Controls'], text: 'Give the Paint button more room on your phone. In Paint Menu Controls, turn on “Hide extra buttons in the mobile paint bar”.' },
                 { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Choose World or Christmas with a template open. Ghost++ remembers your choice and switches back when you return to that template. Look for 🎄 in Manage Templates to find your Christmas templates.' },
@@ -3997,7 +3998,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                     // explicit Unset silently resurrect the decoded position
                     // on the next reload, since null/undefined are equally
                     // falsy but mean very different things here.
-                    lastPaintLayer: state.lastPaintLayer || null,
+                    lastPaintLayer: state.lastPaintLayer || 'World',
                     position: ('position' in state) ? state.position : (decoded.position || null),
                     opacity: typeof state.opacity === 'number' ? state.opacity : 1,
                     locked: !!state.locked,
@@ -4039,7 +4040,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 poorMatchPixelCount: core.poorMatchPixelCount,
                 sourceBlob: core.sourceBlob || null,
                 mask: state.mask ? new Uint32Array(state.mask) : core2.makeFullMask(core.palette.length, core.counts),
-                lastPaintLayer: state.lastPaintLayer || null,
+                lastPaintLayer: state.lastPaintLayer || 'World',
                 position: state.position || null,
                 // No separate "visible" flag — opacity<=0 IS hidden, opacity>0
                 // IS visible; a single mechanism, not two (see gpp-library.js's
@@ -4584,7 +4585,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             if (privateMatch) await gppRemoveSupersededPrivateTemplate(privateMatch);
             gppTemplates.push(template);
         }
-        template.lastPaintLayer ||= gppCurrentPaintLayerName();
+        template.lastPaintLayer ||= gppCurrentPaintLayerName() || 'World';
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);
@@ -4707,7 +4708,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             if (privateMatch) await gppRemoveSupersededPrivateTemplate(privateMatch);
             gppTemplates.push(template);
         }
-        template.lastPaintLayer ||= gppCurrentPaintLayerName();
+        template.lastPaintLayer ||= gppCurrentPaintLayerName() || 'World';
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);

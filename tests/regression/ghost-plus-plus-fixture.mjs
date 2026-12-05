@@ -710,6 +710,17 @@ function buildDriverScript() {
             const stored = await gppLoadTemplateLibrary();
             checkBadge(stored.find(t => t.id === template.id), true);
             if (stored.find(t => t.id === other.id).lastPaintLayer !== 'World') throw new Error('World not persisted');
+            // Older installations have both rows without a layer key and rows with null.
+            const record = (await gppDbGetAll(GPP_STATE_STORE)).find(t => t.id === other.id);
+            for (const legacyValue of [undefined, null]) {
+                if (legacyValue === undefined) delete record.lastPaintLayer;
+                else record.lastPaintLayer = legacyValue;
+                await gppDbPut(GPP_STATE_STORE, record);
+                const loaded = (await gppLoadTemplateLibrary()).find(t => t.id === other.id);
+                draw('Christmas');
+                gppRestorePaintLayer(loaded);
+                if (gppCurrentPaintLayerName() !== 'World') throw new Error('Older template inherited Christmas');
+            }
             await gppState.focusTemplate(template.id);
             picker.firstChild.click();
             checkBadge(template, false);
