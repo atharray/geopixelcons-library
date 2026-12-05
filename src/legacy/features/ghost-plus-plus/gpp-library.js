@@ -748,7 +748,10 @@
         card.appendChild(visBtn);
 
         card.addEventListener('click', () => {
-            if (template.id === gppState.focusedTemplateId) return;
+            if (template.id === gppState.focusedTemplateId) {
+                gppRestorePaintLayer(template);
+                return;
+            }
             (async () => {
                 await gppState.focusTemplate(template.id);
                 onChange();
@@ -1002,6 +1005,16 @@
         await Promise.all(list.map(t => gppState.persistTemplateState(t)));
     }
 
+    function gppAddLastLayerBadge(label, template) {
+        if (!/christmas/i.test(template.lastPaintLayer || '')) return;
+        const badge = document.createElement('span');
+        badge.textContent = '🎄 ';
+        badge.title = 'Paint layer: ' + template.lastPaintLayer;
+        badge.setAttribute('role', 'img');
+        badge.setAttribute('aria-label', badge.title);
+        label.prepend(badge);
+    }
+
     function gppLibraryBuildManageRow(template, ctx) {
         const row = document.createElement('div');
         row.className = 'gpp-lib-row';
@@ -1061,7 +1074,18 @@
         rtx.imageSmoothingEnabled = false;
         const cached = gppLibraryEnsureThumb(template);
         rtx.drawImage(cached.small, 0, 0, 22, 22);
-        row.appendChild(rowThumb);
+        const loadButton = document.createElement('button');
+        loadButton.type = 'button';
+        loadButton.title = 'Load ' + (template.name || 'template');
+        loadButton.setAttribute('aria-label', loadButton.title);
+        loadButton.style.cssText = 'display:flex;padding:0;border:0;background:transparent;cursor:pointer;';
+        loadButton.appendChild(rowThumb);
+        loadButton.addEventListener('click', async () => {
+            await gppState.focusTemplate(template.id);
+            ctx.renderList();
+            ctx.onChange();
+        });
+        row.appendChild(loadButton);
 
         const meta = document.createElement('div');
         meta.className = 'gpp-lib-row-meta';
@@ -1085,6 +1109,7 @@
         dimsEl.className = 'gpp-lib-row-dims';
         dimsEl.textContent = template.width + '×' + template.height + (template.position ? '' : ' · unplaced');
         meta.appendChild(nameEl);
+        gppAddLastLayerBadge(dimsEl, template);
         meta.appendChild(dimsEl);
         row.appendChild(meta);
 
@@ -1261,6 +1286,7 @@
         const nameEl = document.createElement('div');
         nameEl.className = 'gpp-lib-manage-grid-name';
         nameEl.textContent = template.name || 'Untitled template';
+        gppAddLastLayerBadge(nameEl, template);
         card.appendChild(nameEl);
 
         // Click anywhere on the card (outside the corner buttons, which
@@ -1269,7 +1295,10 @@
         // currently selected template" behavior requested, ported from
         // GTM's card-body onclick.
         card.addEventListener('click', () => {
-            if (template.id === gppState.focusedTemplateId) return;
+            if (template.id === gppState.focusedTemplateId) {
+                gppRestorePaintLayer(template);
+                return;
+            }
             (async () => {
                 await gppState.focusTemplate(template.id);
                 ctx.renderList();

@@ -206,6 +206,7 @@
                     // explicit Unset silently resurrect the decoded position
                     // on the next reload, since null/undefined are equally
                     // falsy but mean very different things here.
+                    lastPaintLayer: state.lastPaintLayer || 'World',
                     position: ('position' in state) ? state.position : (decoded.position || null),
                     opacity: typeof state.opacity === 'number' ? state.opacity : 1,
                     locked: !!state.locked,
@@ -247,6 +248,7 @@
                 poorMatchPixelCount: core.poorMatchPixelCount,
                 sourceBlob: core.sourceBlob || null,
                 mask: state.mask ? new Uint32Array(state.mask) : core2.makeFullMask(core.palette.length, core.counts),
+                lastPaintLayer: state.lastPaintLayer || 'World',
                 position: state.position || null,
                 // No separate "visible" flag — opacity<=0 IS hidden, opacity>0
                 // IS visible; a single mechanism, not two (see gpp-library.js's
@@ -313,6 +315,7 @@
             id: template.id,
             name: template.name,
             position: template.position,
+            lastPaintLayer: template.lastPaintLayer || null,
             opacity: template.opacity,
             locked: template.locked,
             groupNoise: !!template.groupNoise,
@@ -780,6 +783,7 @@
             template.opacity = supersedes.opacity;
             template.locked = supersedes.locked;
             template.groupNoise = supersedes.groupNoise;
+            template.lastPaintLayer = supersedes.lastPaintLayer;
             template.position = supersedes.position || template.position;
             template.mask = supersedes.mask;
         }
@@ -789,8 +793,10 @@
             if (privateMatch) await gppRemoveSupersededPrivateTemplate(privateMatch);
             gppTemplates.push(template);
         }
+        template.lastPaintLayer ||= gppCurrentPaintLayerName() || 'World';
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
+        gppRestorePaintLayer(template);
         gppSettings.focusedTemplateId = template.id;
         gppSaveSettings();
         gppTriggerLoadTimeScan(template);
@@ -900,6 +906,7 @@
             template.opacity = supersedes.opacity;
             template.locked = supersedes.locked;
             template.groupNoise = supersedes.groupNoise;
+            template.lastPaintLayer = supersedes.lastPaintLayer;
             template.position = supersedes.position || template.position;
             template.mask = supersedes.mask;
         }
@@ -909,8 +916,10 @@
             if (privateMatch) await gppRemoveSupersededPrivateTemplate(privateMatch);
             gppTemplates.push(template);
         }
+        template.lastPaintLayer ||= gppCurrentPaintLayerName() || 'World';
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
+        gppRestorePaintLayer(template);
         gppSettings.focusedTemplateId = template.id;
         gppSaveSettings();
         gppTriggerLoadTimeScan(template);
@@ -1110,9 +1119,39 @@
         if (typeof gppRendererSchedule === 'function') gppRendererSchedule();
     }
 
+    const gppPaintOptionSelector = '#paintLayerOptions [role="radio"], #paintLayerOptionsMobile [role="radio"]';
+
+    function gppCurrentPaintLayerName() {
+        for (const option of document.querySelectorAll(gppPaintOptionSelector)) {
+            if (option.getAttribute('aria-checked') === 'true') return option.textContent.trim();
+        }
+        return null;
+    }
+
+    function gppRememberPaintLayerChoice(event) {
+        const option = event.target.closest?.(gppPaintOptionSelector);
+        if (!option || option.disabled) return;
+        const template = gppGetFocusedTemplate();
+        const layer = option.textContent.trim();
+        if (!template || !layer || template.lastPaintLayer === layer) return;
+        template.lastPaintLayer = layer;
+        gppPersistTemplateState(template).catch(err => console.error('[GeoPixelcons++] Could not save template paint layer', err));
+    }
+
+    function gppRestorePaintLayer(template) {
+        if (!template?.lastPaintLayer) return;
+        const options = document.querySelectorAll(gppPaintOptionSelector);
+        for (const option of options) {
+            if (option.textContent.trim() !== template.lastPaintLayer) continue;
+            if (option.getAttribute('aria-checked') !== 'true') option.click();
+            return;
+        }
+    }
+
     async function gppFocusTemplate(id) {
         const previousId = gppFocusedTemplateId;
         gppFocusedTemplateId = id;
+        gppRestorePaintLayer(gppGetFocusedTemplate());
         // Error/missing markers never follow a focus change: the previous
         // template's Show errors/Show missing toggles are switched off here
         // (before the guild early-return below, so it holds for every kind
@@ -1252,6 +1291,9 @@
                 if (!gppTemplates.some(t => t.id === gppFocusedTemplateId)) {
                     gppFocusedTemplateId = gppTemplates[0] ? gppTemplates[0].id : null;
                 }
+                // The native picker rebuilds its buttons during their click handlers.
+                document.addEventListener('click', gppRememberPaintLayerChoice, true);
+                gppRestorePaintLayer(gppGetFocusedTemplate());
                 gppRuntimeReady = true;
                 // Runtime becoming ready is the one guaranteed moment a
                 // native-ghost-mirror sync (gpp-native-shim.js's
