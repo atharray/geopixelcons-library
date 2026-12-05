@@ -1625,7 +1625,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             date: '2026-12-05',
             items: [
                 { type: 'added', extensions: ['Paint Menu Controls'], text: 'Give the Paint button more room on your phone. In Paint Menu Controls, turn on “Hide extra buttons in the mobile paint bar”.' },
-                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Switch templates and Ghost++ switches to the saved paint layer for you. A 🎄 in Manage Templates marks templates last placed on Christmas.' },
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Choose World or Christmas with a template open. Ghost++ remembers your choice and switches back when you return to that template. Look for 🎄 in Manage Templates to find your Christmas templates.' },
                 { type: 'added', text: 'After each update, a popup shows you what’s new. You’ll see it once. To skip future popups, check the box at the bottom.' },
                 { type: 'changed', text: 'Open Changelog to catch up on the past three months. The tags tell you which extensions changed. For older notes, choose “All releases on GitHub.”' },
             ]
@@ -4583,6 +4583,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             if (privateMatch) await gppRemoveSupersededPrivateTemplate(privateMatch);
             gppTemplates.push(template);
         }
+        template.lastPaintLayer ||= gppCurrentPaintLayerName();
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);
@@ -4705,6 +4706,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             if (privateMatch) await gppRemoveSupersededPrivateTemplate(privateMatch);
             gppTemplates.push(template);
         }
+        template.lastPaintLayer ||= gppCurrentPaintLayerName();
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);
@@ -4907,9 +4909,28 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         if (typeof gppRendererSchedule === 'function') gppRendererSchedule();
     }
 
+    const gppPaintOptionSelector = '#paintLayerOptions [role="radio"], #paintLayerOptionsMobile [role="radio"]';
+
+    function gppCurrentPaintLayerName() {
+        for (const option of document.querySelectorAll(gppPaintOptionSelector)) {
+            if (option.getAttribute('aria-checked') === 'true') return option.textContent.trim();
+        }
+        return null;
+    }
+
+    function gppRememberPaintLayerChoice(event) {
+        const option = event.target.closest?.(gppPaintOptionSelector);
+        if (!option || option.disabled) return;
+        const template = gppGetFocusedTemplate();
+        const layer = option.textContent.trim();
+        if (!template || !layer || template.lastPaintLayer === layer) return;
+        template.lastPaintLayer = layer;
+        gppPersistTemplateState(template).catch(err => console.error('[GeoPixelcons++] Could not save template paint layer', err));
+    }
+
     function gppRestorePaintLayer(template) {
         if (!template?.lastPaintLayer) return;
-        const options = document.querySelectorAll('#paintLayerOptions [role="radio"], #paintLayerOptionsMobile [role="radio"]');
+        const options = document.querySelectorAll(gppPaintOptionSelector);
         for (const option of options) {
             if (option.textContent.trim() !== template.lastPaintLayer) continue;
             if (option.getAttribute('aria-checked') !== 'true') option.click();
@@ -5060,6 +5081,9 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 if (!gppTemplates.some(t => t.id === gppFocusedTemplateId)) {
                     gppFocusedTemplateId = gppTemplates[0] ? gppTemplates[0].id : null;
                 }
+                // The native picker rebuilds its buttons during their click handlers.
+                document.addEventListener('click', gppRememberPaintLayerChoice, true);
+                gppRestorePaintLayer(gppGetFocusedTemplate());
                 gppRuntimeReady = true;
                 // Runtime becoming ready is the one guaranteed moment a
                 // native-ghost-mirror sync (gpp-native-shim.js's
@@ -9290,12 +9314,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // global, render-independent keydown listener has access to.
     function gppSetPlacedPosition(template, gridX, gridY) {
         template.position = { gridX: Math.round(gridX), gridY: Math.round(gridY) };
-        const eventId = gppReadScanEventId();
-        const eventName = eventId && Number.isSafeInteger(eventId)
-            ? gppEvalPageExpr('getEventById(' + eventId + ')?.name')
-            : null;
-        const selected = document.querySelector('#paintLayerOptions [aria-checked="true"], #paintLayerOptionsMobile [aria-checked="true"]');
-        template.lastPaintLayer = eventName || selected?.textContent.trim() || (eventId ? null : 'World');
     }
 
     async function gppShortcutCommitPosition(template, gridX, gridY) {
@@ -14189,7 +14207,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         if (!/christmas/i.test(template.lastPaintLayer || '')) return;
         const badge = document.createElement('span');
         badge.textContent = '🎄 ';
-        badge.title = 'Last placed on ' + template.lastPaintLayer;
+        badge.title = 'Paint layer: ' + template.lastPaintLayer;
         badge.setAttribute('role', 'img');
         badge.setAttribute('aria-label', badge.title);
         label.prepend(badge);

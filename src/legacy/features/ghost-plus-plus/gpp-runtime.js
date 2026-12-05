@@ -793,6 +793,7 @@
             if (privateMatch) await gppRemoveSupersededPrivateTemplate(privateMatch);
             gppTemplates.push(template);
         }
+        template.lastPaintLayer ||= gppCurrentPaintLayerName();
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);
@@ -915,6 +916,7 @@
             if (privateMatch) await gppRemoveSupersededPrivateTemplate(privateMatch);
             gppTemplates.push(template);
         }
+        template.lastPaintLayer ||= gppCurrentPaintLayerName();
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);
@@ -1117,9 +1119,28 @@
         if (typeof gppRendererSchedule === 'function') gppRendererSchedule();
     }
 
+    const gppPaintOptionSelector = '#paintLayerOptions [role="radio"], #paintLayerOptionsMobile [role="radio"]';
+
+    function gppCurrentPaintLayerName() {
+        for (const option of document.querySelectorAll(gppPaintOptionSelector)) {
+            if (option.getAttribute('aria-checked') === 'true') return option.textContent.trim();
+        }
+        return null;
+    }
+
+    function gppRememberPaintLayerChoice(event) {
+        const option = event.target.closest?.(gppPaintOptionSelector);
+        if (!option || option.disabled) return;
+        const template = gppGetFocusedTemplate();
+        const layer = option.textContent.trim();
+        if (!template || !layer || template.lastPaintLayer === layer) return;
+        template.lastPaintLayer = layer;
+        gppPersistTemplateState(template).catch(err => console.error('[GeoPixelcons++] Could not save template paint layer', err));
+    }
+
     function gppRestorePaintLayer(template) {
         if (!template?.lastPaintLayer) return;
-        const options = document.querySelectorAll('#paintLayerOptions [role="radio"], #paintLayerOptionsMobile [role="radio"]');
+        const options = document.querySelectorAll(gppPaintOptionSelector);
         for (const option of options) {
             if (option.textContent.trim() !== template.lastPaintLayer) continue;
             if (option.getAttribute('aria-checked') !== 'true') option.click();
@@ -1270,6 +1291,9 @@
                 if (!gppTemplates.some(t => t.id === gppFocusedTemplateId)) {
                     gppFocusedTemplateId = gppTemplates[0] ? gppTemplates[0].id : null;
                 }
+                // The native picker rebuilds its buttons during their click handlers.
+                document.addEventListener('click', gppRememberPaintLayerChoice, true);
+                gppRestorePaintLayer(gppGetFocusedTemplate());
                 gppRuntimeReady = true;
                 // Runtime becoming ready is the one guaranteed moment a
                 // native-ghost-mirror sync (gpp-native-shim.js's

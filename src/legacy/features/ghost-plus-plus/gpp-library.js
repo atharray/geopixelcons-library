@@ -1009,7 +1009,7 @@
         if (!/christmas/i.test(template.lastPaintLayer || '')) return;
         const badge = document.createElement('span');
         badge.textContent = '🎄 ';
-        badge.title = 'Last placed on ' + template.lastPaintLayer;
+        badge.title = 'Paint layer: ' + template.lastPaintLayer;
         badge.setAttribute('role', 'img');
         badge.setAttribute('aria-label', badge.title);
         label.prepend(badge);

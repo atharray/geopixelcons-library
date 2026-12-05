@@ -843,12 +843,6 @@
     // global, render-independent keydown listener has access to.
     function gppSetPlacedPosition(template, gridX, gridY) {
         template.position = { gridX: Math.round(gridX), gridY: Math.round(gridY) };
-        const eventId = gppReadScanEventId();
-        const eventName = eventId && Number.isSafeInteger(eventId)
-            ? gppEvalPageExpr('getEventById(' + eventId + ')?.name')
-            : null;
-        const selected = document.querySelector('#paintLayerOptions [aria-checked="true"], #paintLayerOptionsMobile [aria-checked="true"]');
-        template.lastPaintLayer = eventName || selected?.textContent.trim() || (eventId ? null : 'World');
     }
 
     async function gppShortcutCommitPosition(template, gridX, gridY) {

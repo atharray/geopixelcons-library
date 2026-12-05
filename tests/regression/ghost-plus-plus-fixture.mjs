@@ -670,60 +670,57 @@ function buildDriverScript() {
     L.push('    return "ingest path=" + (usedFallback ? "main-thread fallback" : "Worker") + "; indexType=u8 palette=2 opaquePixelCount=3; wrote to the shared GP_Ghost_History store (id=" + template.id + ") with exactly 1 matching state record and no private core record";');
     L.push('  });');
     L.push('');
-    L.push(`  await step("placement.last-paint-layer", async function () {
-        const subject = { ...template };
-        const ctx = { selectedIds: new Set() };
-        const check = (item, expected) => {
+    L.push(`  await step("selection.template-paint-layer", async function () {
+        const picker = document.createElement('div');
+        picker.id = 'paintLayerOptions';
+        const draw = active => {
+            picker.replaceChildren();
+            for (const name of ['World', 'Christmas']) {
+                const option = document.createElement('button');
+                option.textContent = name;
+                option.setAttribute('role', 'radio');
+                option.setAttribute('aria-checked', String(name === active));
+                option.onclick = () => draw(name);
+                picker.appendChild(option);
+            }
+        };
+        draw('World');
+        document.body.appendChild(picker);
+        const checkBadge = (item, expected) => {
+            const ctx = { selectedIds: new Set() };
             for (const build of [gppLibraryBuildManageRow, gppLibraryBuildManageGridCard]) {
-                const badge = build(item, ctx).querySelector('[aria-label="Last placed on Christmas 2026"]');
+                const badge = build(item, ctx).querySelector('[aria-label="Paint layer: Christmas"]');
                 if (!!badge !== expected) throw new Error("incorrect badge in " + build.name);
             }
         };
-        const reload = async () => (await gppLoadTemplateLibrary()).find(t => t.id === subject.id);
-        const picker = document.createElement('div');
-        picker.id = 'paintLayerOptionsMobile';
-        let active = 'World';
-        for (const name of ['World', 'Christmas 2026']) {
-            const button = document.createElement('button');
-            button.textContent = name;
-            button.setAttribute('role', 'radio');
-            button.onclick = () => {
-                active = name;
-                for (const b of picker.children) b.setAttribute('aria-checked', String(b === button));
-            };
-            picker.appendChild(button);
-        }
-        document.body.appendChild(picker);
+        const originalLayer = template.lastPaintLayer;
+        let other;
         try {
-            check(subject, false);
-            window.getSelectedEventId = () => 42;
-            window.getEventById = () => ({name: "Christmas 2026"});
-            await gppShortcutCommitPosition(subject, 7, 8);
-            window.getSelectedEventId = () => null;
-            check(await reload(), true);
-            template.lastPaintLayer = (await reload()).lastPaintLayer;
-            await gppState.focusTemplate(template.id);
-            if (active !== 'Christmas 2026') throw new Error('Christmas template did not select Christmas');
-            picker.firstChild.click();
-            await gppShortcutCommitPosition(subject, 7, 8);
-            check(await reload(), false);
-            template.lastPaintLayer = (await reload()).lastPaintLayer;
             picker.lastChild.click();
+            checkBadge(template, true);
+            other = await gppState.ingestImageFile(await makeTestPngFile('layer-choice.png', 'guildA'));
+            if (other.id === template.id) throw new Error('fixture requires two distinct templates');
+            picker.id = 'paintLayerOptionsMobile';
+            picker.firstChild.click();
+            checkBadge(other, false);
             await gppState.focusTemplate(template.id);
-            if (active !== 'World') throw new Error('World template did not restore World');
-            for (const unavailable of [null, 'Expired event']) {
-                template.lastPaintLayer = unavailable;
-                await gppState.focusTemplate(template.id);
-                if (active !== 'World') throw new Error('unavailable template layer changed the target');
-            }
+            if (gppCurrentPaintLayerName() !== 'Christmas') throw new Error('first template lost Christmas');
+            await gppState.focusTemplate(other.id);
+            if (gppCurrentPaintLayerName() !== 'World') throw new Error('second template lost World');
+            const stored = await gppLoadTemplateLibrary();
+            checkBadge(stored.find(t => t.id === template.id), true);
+            if (stored.find(t => t.id === other.id).lastPaintLayer !== 'World') throw new Error('World not persisted');
+            await gppState.focusTemplate(template.id);
+            picker.firstChild.click();
+            checkBadge(template, false);
+            checkBadge((await gppLoadTemplateLibrary()).find(t => t.id === template.id), false);
         } finally {
             picker.remove();
-            delete template.lastPaintLayer;
-            delete window.getEventById;
-            delete window.getSelectedEventId;
+            if (other) await gppDeleteTemplate(other);
+            template.lastPaintLayer = originalLayer;
             await gppState.persistTemplateState(template);
         }
-        return "last placement survives reload and clears in both Manage views on World placement";
+        return "desktop and mobile layer choices persist per template without placing or moving either image";
     });`);
     // ---- item c ----
     L.push('  await step("c", async function() {');
