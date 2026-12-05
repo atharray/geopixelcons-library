@@ -1624,6 +1624,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             version: '2.21.0',
             date: '2026-12-05',
             items: [
+                { type: 'fixed', extensions: ['Painting Menu Overhaul'], text: 'Click anywhere on the template thumbnail to switch between your palette and template controls. Use the info button for a larger preview.' },
                 { type: 'added', extensions: ['Paint Menu Controls'], text: 'Give the Paint button more room on your phone. In Paint Menu Controls, turn on “Hide extra buttons in the mobile paint bar”.' },
                 { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Choose World or Christmas with a template open. Ghost++ remembers your choice and switches back when you return to that template. Look for 🎄 in Manage Templates to find your Christmas templates.' },
                 { type: 'added', text: 'After each update, a popup shows you what’s new. You’ll see it once. To skip future popups, check the box at the bottom.' },
@@ -38845,6 +38846,10 @@ if (_settings.profileColorsCollapse) {
                 border: 1px solid ${t2('rgba(0,0,0,.28)', 'rgba(255,255,255,.28)')};
                 border-radius: 4px; background: ${t2('rgba(0,0,0,.03)', 'rgba(255,255,255,.05)')};
             }
+            .gpc-pmo-preview-toggle {
+                position: absolute; inset: 0; width: 100%; height: 100%;
+                padding: 0; border: 0; background: transparent; cursor: pointer;
+            }
             .gpc-pmo-preview-frame canvas {
                 position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
                 max-width: 100%; max-height: 100%; width: auto; height: auto;
@@ -38856,11 +38861,7 @@ if (_settings.profileColorsCollapse) {
                any preview image color, light or dark alike -- not
                t2()/tc()-themed on purpose, same reasoning either way (dark
                translucent circle, white glyph) reads fine over both. Own
-               click listener with stopPropagation -- sits inside the frame,
-               which itself is the placeholder-mode toggle's click target
-               (getTemplatePreviewCanvas), so a tap here must not ALSO
-               trigger that. z-index:1 keeps it above the frame's own
-               absolutely-positioned canvas. */
+               click listener; z-index:1 keeps it above the menu toggle. */
             .gpc-pmo-preview-info-btn {
                 position: absolute; top: 2px; right: 2px; z-index: 1;
                 width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%;
@@ -39710,13 +39711,6 @@ if (_settings.profileColorsCollapse) {
         if (previewCanvasTemplateId === template.id && previewCanvasEl) return previewCanvasEl;
         previewCanvasEl = (typeof gppLibraryRenderFullCanvas === 'function') ? gppLibraryRenderFullCanvas(template) : null;
         previewCanvasTemplateId = template.id;
-        // Attached HERE, only in the branch that creates a genuinely new
-        // canvas -- not in buildTemplatePaletteGrid's caller, which would
-        // re-attach on every rebuild (sort/filter/template-unchanged
-        // resyncs) since this same cached node gets reused across those.
-        // A second listener on the same node would double-fire per click,
-        // toggling state twice and netting a no-op on every other tap.
-        if (previewCanvasEl) previewCanvasEl.addEventListener('click', toggleNativeControlsForPlaceholders);
         return previewCanvasEl;
     }
 
@@ -40879,23 +40873,21 @@ if (_settings.profileColorsCollapse) {
         startGhostModalLiveSync();
 
         // Small live preview of the focused template's own ghost image, to
-        // the grid's right -- see the .gpc-pmo-preview-frame CSS comment
-        // above for the sizing/fidelity reasoning. The click listener lives
-        // on the canvas itself (getTemplatePreviewCanvas), not this wrapper
-        // -- see that function's own comment for why.
+        // the grid's right. The whole tile toggles the menu, including its padding.
         const previewCanvas = getTemplatePreviewCanvas(template);
         if (previewCanvas) {
             const previewFrame = document.createElement('div');
             previewFrame.className = 'gpc-pmo-preview-frame';
             previewFrame.title = template.name || 'Template preview';
-            previewFrame.appendChild(previewCanvas);
+            const menuButton = document.createElement('button');
+            menuButton.type = 'button';
+            menuButton.className = 'gpc-pmo-preview-toggle';
+            menuButton.setAttribute('aria-label', 'Switch between palette and template controls');
+            menuButton.title = 'Switch between palette and template controls';
+            menuButton.appendChild(previewCanvas);
+            menuButton.addEventListener('click', toggleNativeControlsForPlaceholders);
+            previewFrame.appendChild(menuButton);
 
-            // Opens the larger-preview modal -- see openTemplatePreviewModal
-            // above. stopPropagation is load-bearing: this button sits
-            // inside the frame, which is ITSELF the click target that
-            // toggles placeholder mode (the listener lives on previewCanvas,
-            // attached in getTemplatePreviewCanvas) -- without it, tapping
-            // this button would also fire that toggle underneath it.
             const infoBtn = document.createElement('button');
             infoBtn.type = 'button';
             infoBtn.className = 'gpc-pmo-preview-info-btn';

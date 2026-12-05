@@ -3709,7 +3709,12 @@ function buildDriverScript() {
     L.push('    if (!scaleTab || !scalePopover || scaleTab.previousElementSibling !== flipPaintMenu || !scalePopover.hidden) throw new Error("REGRESSION: Paint Menu Controls scale tab was not mounted immediately to the right of its flip button");');
     L.push('    var flipPaintStyle = getComputedStyle(flipPaintMenu); var scaleTabStyle = getComputedStyle(scaleTab);');
     L.push('    if (scaleTab.className !== flipPaintMenu.className || scaleTabStyle.backgroundColor !== flipPaintStyle.backgroundColor || scaleTabStyle.color !== flipPaintStyle.color || scaleTabStyle.borderTopColor !== flipPaintStyle.borderTopColor) throw new Error("REGRESSION: Paint Menu Controls scale tab did not inherit its toolbar button styling");');
-    L.push('    previewCanvas.click();');
+    L.push(`    const tile = previewCanvas.closest(".gpc-pmo-preview-frame");
+    const menuButton = tile.querySelector(".gpc-pmo-preview-toggle");
+    if (!menuButton || !menuButton.contains(previewCanvas)) throw new Error("Missing thumbnail menu button");
+    const surface = getComputedStyle(menuButton);
+    if (surface.position !== "absolute" || [surface.top, surface.right, surface.bottom, surface.left].some(x => x !== "0px")) throw new Error("Menu button does not cover the thumbnail");
+    menuButton.click();`);
     L.push('    var placeholderReady = await waitFor(function() { var group = document.getElementById("gpc-pmo-placeholder-group"); return group && !group.classList.contains("gpc-hidden"); }, 5000);');
     L.push('    if (!placeholderReady) throw new Error("Painting Menu Overhaul placeholder mode did not open");');
     // GeoPixels moves only the native palette into its mobile drawer at the breakpoint.

@@ -1612,6 +1612,7 @@
             version: '2.21.0',
             date: '2026-12-05',
             items: [
+                { type: 'fixed', extensions: ['Painting Menu Overhaul'], text: 'Click anywhere on the template thumbnail to switch between your palette and template controls. Use the info button for a larger preview.' },
                 { type: 'added', extensions: ['Paint Menu Controls'], text: 'Give the Paint button more room on your phone. In Paint Menu Controls, turn on “Hide extra buttons in the mobile paint bar”.' },
                 { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Choose World or Christmas with a template open. Ghost++ remembers your choice and switches back when you return to that template. Look for 🎄 in Manage Templates to find your Christmas templates.' },
                 { type: 'added', text: 'After each update, a popup shows you what’s new. You’ll see it once. To skip future popups, check the box at the bottom.' },
