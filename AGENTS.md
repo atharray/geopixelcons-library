@@ -11,6 +11,14 @@ The current compatibility cut preserves the legacy GeoPixelcons++ private IIFE
 inside `GeoPixelconsLibrary.boot()`. Do not expose its lexical state globally or
 call `boot()` while the `@require` file is evaluated.
 
+## In-script release notes
+
+Write each entry for a player. Lead with what they can do, see, or do more
+easily after the update. For a fix, describe the situation that now works.
+Use everyday English and the names players see in the menus. Include a short
+instruction when it helps someone find or use the change. Tag the affected
+extensions and use Misc for changes that apply to the whole script.
+
 ## Required checks
 
 Run these before every commit that changes runtime code, build code, or release

@@ -1569,9 +1569,9 @@
             version: '2.21.0',
             date: '2026-12-05',
             items: [
-                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Manage Templates shows a Christmas tree for templates last placed on the Christmas paint layer.' },
-                { type: 'added', text: 'Update announcements show the latest release notes once per version. You can turn off future announcements in the popup.' },
-                { type: 'changed', text: 'Changelog shows the last three months of updates and links to older releases on GitHub.' },
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Look for 🎄 in Manage Templates to see which templates you last placed on the Christmas layer. Place one on the World layer again to clear its tree.' },
+                { type: 'added', text: 'After each update, a popup shows you what’s new. You’ll see it once. To skip future popups, check the box at the bottom.' },
+                { type: 'changed', text: 'Open Changelog to catch up on the past three months. The tags tell you which extensions changed. For older notes, choose “All releases on GitHub.”' },
             ]
         },
         {
