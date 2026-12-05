@@ -1581,7 +1581,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             version: '2.21.0',
             date: '2026-12-05',
             items: [
-                { type: 'added', text: 'Manage Templates shows a Christmas tree for templates last placed on the Christmas paint layer.' },
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Manage Templates shows a Christmas tree for templates last placed on the Christmas paint layer.' },
                 { type: 'added', text: 'Update announcements show the latest release notes once per version. You can turn off future announcements in the popup.' },
                 { type: 'changed', text: 'Changelog shows the last three months of updates and links to older releases on GitHub.' },
             ]
@@ -1852,6 +1852,18 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 text.style.cssText = `font-size:0.8rem;color:${dark ? '#bac2de' : '#334155'};line-height:1.4;`;
                 text.textContent = item.text;
                 row.appendChild(badge);
+                // Extension tags start with the December 5 release.
+                if (release.date >= '2026-12-05') {
+                    row.style.flexWrap = 'wrap';
+                    row.style.gap = '3px 5px';
+                    for (const extension of item.extensions || ['Misc']) {
+                        const tag = document.createElement('span');
+                        tag.style.cssText = `font-size:.65rem;font-weight:600;padding:1px 5px;border-radius:3px;color:${dark ? '#cdd6f4' : '#475569'};background:${dark ? '#313244' : '#e2e8f0'};`;
+                        tag.textContent = extension;
+                        row.appendChild(tag);
+                    }
+                    text.style.flexBasis = '100%';
+                }
                 row.appendChild(text);
                 section.appendChild(row);
             });
