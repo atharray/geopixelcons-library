@@ -676,7 +676,7 @@
         async function commitPosition(gridX, gridY) {
             if (gppIsPositionLocked(template)) return;
             if (!Number.isFinite(gridX) || !Number.isFinite(gridY)) return;
-            template.position = { gridX: Math.round(gridX), gridY: Math.round(gridY) };
+            gppSetPlacedPosition(template, gridX, gridY);
             await gppState.persistTemplateState(template);
             gppNotifyRendererSchedule();
             onChange();
@@ -841,10 +841,14 @@
     // rather than shared because that one is a closure over a specific
     // render call's `template`/`onChange`/`setStatus`, none of which a
     // global, render-independent keydown listener has access to.
+    function gppSetPlacedPosition(template, gridX, gridY) {
+        template.position = { gridX: Math.round(gridX), gridY: Math.round(gridY) };
+    }
+
     async function gppShortcutCommitPosition(template, gridX, gridY) {
         if (!template || gppIsPositionLocked(template)) return;
         if (!Number.isFinite(gridX) || !Number.isFinite(gridY)) return;
-        template.position = { gridX: Math.round(gridX), gridY: Math.round(gridY) };
+        gppSetPlacedPosition(template, gridX, gridY);
         await gppState.persistTemplateState(template);
         gppNotifyRendererSchedule();
         gppRequestUiRefresh();

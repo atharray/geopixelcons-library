@@ -670,6 +670,69 @@ function buildDriverScript() {
     L.push('    return "ingest path=" + (usedFallback ? "main-thread fallback" : "Worker") + "; indexType=u8 palette=2 opaquePixelCount=3; wrote to the shared GP_Ghost_History store (id=" + template.id + ") with exactly 1 matching state record and no private core record";');
     L.push('  });');
     L.push('');
+    L.push(`  await step("selection.template-paint-layer", async function () {
+        const picker = document.createElement('div');
+        picker.id = 'paintLayerOptions';
+        const draw = active => {
+            picker.replaceChildren();
+            for (const name of ['World', 'Christmas']) {
+                const option = document.createElement('button');
+                option.textContent = name;
+                option.setAttribute('role', 'radio');
+                option.setAttribute('aria-checked', String(name === active));
+                option.onclick = () => draw(name);
+                picker.appendChild(option);
+            }
+        };
+        draw('World');
+        document.body.appendChild(picker);
+        const checkBadge = (item, expected) => {
+            const ctx = { selectedIds: new Set() };
+            for (const build of [gppLibraryBuildManageRow, gppLibraryBuildManageGridCard]) {
+                const badge = build(item, ctx).querySelector('[aria-label="Paint layer: Christmas"]');
+                if (!!badge !== expected) throw new Error("incorrect badge in " + build.name);
+            }
+        };
+        const originalLayer = template.lastPaintLayer;
+        let other;
+        try {
+            picker.lastChild.click();
+            checkBadge(template, true);
+            other = await gppState.ingestImageFile(await makeTestPngFile('layer-choice.png', 'guildA'));
+            if (other.id === template.id) throw new Error('fixture requires two distinct templates');
+            picker.id = 'paintLayerOptionsMobile';
+            picker.firstChild.click();
+            checkBadge(other, false);
+            await gppState.focusTemplate(template.id);
+            if (gppCurrentPaintLayerName() !== 'Christmas') throw new Error('first template lost Christmas');
+            await gppState.focusTemplate(other.id);
+            if (gppCurrentPaintLayerName() !== 'World') throw new Error('second template lost World');
+            const stored = await gppLoadTemplateLibrary();
+            checkBadge(stored.find(t => t.id === template.id), true);
+            if (stored.find(t => t.id === other.id).lastPaintLayer !== 'World') throw new Error('World not persisted');
+            // Older installations have both rows without a layer key and rows with null.
+            const record = (await gppDbGetAll(GPP_STATE_STORE)).find(t => t.id === other.id);
+            for (const legacyValue of [undefined, null]) {
+                if (legacyValue === undefined) delete record.lastPaintLayer;
+                else record.lastPaintLayer = legacyValue;
+                await gppDbPut(GPP_STATE_STORE, record);
+                const loaded = (await gppLoadTemplateLibrary()).find(t => t.id === other.id);
+                draw('Christmas');
+                gppRestorePaintLayer(loaded);
+                if (gppCurrentPaintLayerName() !== 'World') throw new Error('Older template inherited Christmas');
+            }
+            await gppState.focusTemplate(template.id);
+            picker.firstChild.click();
+            checkBadge(template, false);
+            checkBadge((await gppLoadTemplateLibrary()).find(t => t.id === template.id), false);
+        } finally {
+            picker.remove();
+            if (other) await gppDeleteTemplate(other);
+            template.lastPaintLayer = originalLayer;
+            await gppState.persistTemplateState(template);
+        }
+        return "desktop and mobile layer choices persist per template without placing or moving either image";
+    });`);
     // ---- item c ----
     L.push('  await step("c", async function() {');
     L.push('    var beforeCount = gppState.templates.length;');
@@ -3657,7 +3720,12 @@ function buildDriverScript() {
     L.push('    if (!scaleTab || !scalePopover || scaleTab.previousElementSibling !== flipPaintMenu || !scalePopover.hidden) throw new Error("REGRESSION: Paint Menu Controls scale tab was not mounted immediately to the right of its flip button");');
     L.push('    var flipPaintStyle = getComputedStyle(flipPaintMenu); var scaleTabStyle = getComputedStyle(scaleTab);');
     L.push('    if (scaleTab.className !== flipPaintMenu.className || scaleTabStyle.backgroundColor !== flipPaintStyle.backgroundColor || scaleTabStyle.color !== flipPaintStyle.color || scaleTabStyle.borderTopColor !== flipPaintStyle.borderTopColor) throw new Error("REGRESSION: Paint Menu Controls scale tab did not inherit its toolbar button styling");');
-    L.push('    previewCanvas.click();');
+    L.push(`    const tile = previewCanvas.closest(".gpc-pmo-preview-frame");
+    const menuButton = tile.querySelector(".gpc-pmo-preview-toggle");
+    if (!menuButton || !menuButton.contains(previewCanvas)) throw new Error("Missing thumbnail menu button");
+    const surface = getComputedStyle(menuButton);
+    if (surface.position !== "absolute" || [surface.top, surface.right, surface.bottom, surface.left].some(x => x !== "0px")) throw new Error("Menu button does not cover the thumbnail");
+    menuButton.click();`);
     L.push('    var placeholderReady = await waitFor(function() { var group = document.getElementById("gpc-pmo-placeholder-group"); return group && !group.classList.contains("gpc-hidden"); }, 5000);');
     L.push('    if (!placeholderReady) throw new Error("Painting Menu Overhaul placeholder mode did not open");');
     // GeoPixels moves only the native palette into its mobile drawer at the breakpoint.
