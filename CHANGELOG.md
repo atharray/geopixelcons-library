@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.21.0](https://github.com/atharray/geopixelcons-library/compare/v2.20.1...v2.21.0) (2026-12-05)
+
+
+### Features
+
+* remember template paint layers and announce updates ([#104](https://github.com/atharray/geopixelcons-library/issues/104)) ([d27637f](https://github.com/atharray/geopixelcons-library/commit/d27637fbcc034a59e9d3b3c996142d6add6f7f9b))
+
 ## [2.20.1](https://github.com/atharray/geopixelcons-library/compare/v2.20.0...v2.20.1) (2026-12-01)
 
 
