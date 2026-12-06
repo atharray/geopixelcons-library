@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.21.1](https://github.com/atharray/geopixelcons-library/compare/v2.21.0...v2.21.1) (2026-12-06)
+
+
+### Bug Fixes
+
+* restore Ghost++ template layers and positions from JSON backups ([#106](https://github.com/atharray/geopixelcons-library/issues/106)) ([ed43bd7](https://github.com/atharray/geopixelcons-library/commit/ed43bd798a85efc1ca6dc796a462c94ea3881522))
+
 ## [2.21.0](https://github.com/atharray/geopixelcons-library/compare/v2.20.1...v2.21.0) (2026-12-05)
 
 
