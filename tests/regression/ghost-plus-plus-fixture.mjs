@@ -55,6 +55,7 @@
 // crashed/timed out.
 
 import assert from 'node:assert/strict';
+import { checkManageFolders } from './manage-folders.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -74,6 +75,7 @@ const GPP_FILES = [
     'gpp-core.js',
     'gpp-bridge.js',
     'gpp-legacy-bridge.js',
+    'gpp-folders.js',
     'gpp-runtime.js',
     'gpp-ui-shell.js',
     'gpp-renderer.js',
@@ -1542,7 +1544,7 @@ function buildDriverScript() {
     L.push('    if (!listEl) throw new Error("Manage Templates modal did not render its list container");');
     L.push('    if (gppManageViewMode !== "grid") throw new Error("expected the default Manage Templates view to be grid, got " + gppManageViewMode);');
     L.push('    if (!listEl.classList.contains("gpp-lib-manage-list-grid")) throw new Error("grid view is active but the list container is missing its grid modifier class");');
-    L.push('    var gridCard = listEl.querySelector(".gpp-lib-manage-grid-card");');
+    L.push('    var gridCard = listEl.querySelector(\'[data-item-id="\' + template.id + \'"]\');');
     L.push('    if (!gridCard) throw new Error("no grid card rendered for the seeded template");');
     L.push('    await gppState.focusTemplate(null);'); // unfocus so the click below has something to change
     L.push('    gridCard.click();');
@@ -4253,6 +4255,7 @@ function buildDriverScript() {
     L.push('    return "Ghost++ frame shows a top-left ℹ️ (✕ still top-right); it opens #gpc-pmo-preview-modal with canvas, progress bar, hex textarea and Buy all, without firing the canvas full-screen overlay; ✖ closes it; PMO\'s own ℹ️ opens the same modal via its delegate; Escape closes it";');
     L.push('  });');
     L.push('');
+    L.push('  await step("manage.folders", ' + checkManageFolders.toString() + ');');
     L.push('  var resultEl = document.getElementById("test-result");');
     L.push('  resultEl.dataset.status = "done";');
     L.push('  var payload = {');

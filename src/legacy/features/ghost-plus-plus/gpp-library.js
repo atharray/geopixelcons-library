@@ -255,10 +255,16 @@
             .gpp-lib-manage-title { font-weight: 600; font-size: 14px; }
             .gpp-lib-manage-close { border: none; background: transparent; color: inherit; cursor: pointer; font-size: 15px; }
             .gpp-lib-manage-toolbar {
-                display: flex; align-items: center; gap: 8px; padding: 6px 0;
+                display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0;
                 border-top: 1px solid ${t2('#e5e7eb', '#313244')}; border-bottom: 1px solid ${t2('#e5e7eb', '#313244')};
             }
             .gpp-lib-manage-toolbar-spacer { flex: 1; }
+            .gpp-lib-folder-path { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+            .gpp-lib-folder-path[hidden] { display: none; }
+            .gpp-lib-folder-path button, .gpp-lib-folder-move { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+            .gpp-lib-folder-open { border: 0; background: transparent; color: inherit; cursor: pointer; }
+            .gpp-lib-manage-grid-thumb-wrap .gpp-lib-folder-open { width: 100%; height: 100%; font-size: 36px; }
+            .gpp-lib-folder-over { outline: 2px solid ${t2('#2563eb', '#89b4fa')}; outline-offset: -2px; }
             .gpp-lib-manage-selectall { display: flex; align-items: center; gap: 6px; font-size: 12px; }
             .gpp-lib-manage-export-progress { display: flex; flex-direction: column; gap: 4px; padding: 2px 0 4px; }
             .gpp-lib-manage-export-progress-label {
@@ -599,7 +605,7 @@
     // name lives in (current-template panel or a Manage Templates row) —
     // called even when the edit is cancelled, since the caller still needs
     // its normal (non-input) name element restored.
-    function gppLibraryStartRename(nameEl, template, onDone) {
+    function gppLibraryStartRename(nameEl, template, onDone, save = gppLibraryRenameTemplate) {
         if (nameEl.querySelector('input')) return; // already editing
         const original = template.name || 'Untitled template';
         nameEl.textContent = '';
@@ -625,7 +631,7 @@
             input.removeEventListener('blur', onBlur);
             input.removeEventListener('keydown', onKeydown);
             if (commit) {
-                gppLibraryRenameTemplate(template, input.value).then(onDone);
+                save(template, input.value).catch(err => window.alert(err.message)).finally(onDone);
             } else {
                 onDone();
             }
@@ -1017,6 +1023,7 @@
 
     function gppLibraryBuildManageRow(template, ctx) {
         const row = document.createElement('div');
+        row.dataset.itemId = template.id;
         row.className = 'gpp-lib-row';
         row.draggable = true;
 
@@ -1054,7 +1061,7 @@
         const handle = document.createElement('span');
         handle.className = 'gpp-lib-row-handle';
         handle.textContent = '⠿';
-        handle.title = 'Drag to reorder';
+        handle.title = 'Drag to reorder or move into a folder';
         row.appendChild(handle);
 
         const checkbox = document.createElement('input');
@@ -1092,19 +1099,7 @@
         const nameEl = document.createElement('div');
         nameEl.className = 'gpp-lib-row-name gpp-lib-editable-name';
         nameEl.textContent = template.name || 'Untitled template';
-        nameEl.title = 'Click to rename';
-        nameEl.addEventListener('click', event => {
-            event.stopPropagation();
-            // Dragging a row while editing its name would fight text
-            // selection/typing inside the input (draggable ancestors hijack
-            // pointer gestures) — suspend it for the duration of the edit.
-            row.draggable = false;
-            gppLibraryStartRename(nameEl, template, () => {
-                row.draggable = true;
-                ctx.renderList();
-                ctx.onChange();
-            });
-        });
+        gppManageEditableName(nameEl, row, template, ctx);
         const dimsEl = document.createElement('div');
         dimsEl.className = 'gpp-lib-row-dims';
         dimsEl.textContent = template.width + '×' + template.height + (template.position ? '' : ' · unplaced');
@@ -1164,6 +1159,7 @@
     // capability rather than just presentation.
     function gppLibraryBuildManageGridCard(template, ctx) {
         const card = document.createElement('div');
+        card.dataset.itemId = template.id;
         const focused = template.id === gppState.focusedTemplateId;
         const selected = ctx.selectedIds.has(template.id);
         card.className = 'gpp-lib-manage-grid-card'
@@ -1287,6 +1283,7 @@
         nameEl.className = 'gpp-lib-manage-grid-name';
         nameEl.textContent = template.name || 'Untitled template';
         gppAddLastLayerBadge(nameEl, template);
+        gppManageEditableName(nameEl, card, template, ctx);
         card.appendChild(nameEl);
 
         // Click anywhere on the card (outside the corner buttons, which
@@ -1315,6 +1312,85 @@
     // drift out of sync with each other. Shared by the Manage Templates row
     // button, the compact library card button, and the bulk show/hide-
     // selected actions.
+    function gppManageEditableName(label, card, item, ctx, save) {
+        label.classList.add('gpp-lib-editable-name');
+        label.title = 'Click to rename';
+        label.addEventListener('click', event => {
+            event.stopPropagation();
+            card.draggable = false;
+            gppLibraryStartRename(label, item, () => {
+                card.draggable = true;
+                ctx.renderList();
+                ctx.onChange();
+            }, save);
+        });
+    }
+
+    function gppFolderDropTarget(element, targetId, ctx) {
+        element.addEventListener('dragover', event => {
+            if (!ctx.dragState.id || ctx.dragState.id === targetId) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            element.classList.add('gpp-lib-folder-over');
+        });
+        element.addEventListener('dragleave', () => element.classList.remove('gpp-lib-folder-over'));
+        element.addEventListener('drop', event => {
+            element.classList.remove('gpp-lib-folder-over');
+            const source = ctx.dragState.id;
+            if (!source || source === targetId) return;
+            event.preventDefault();
+            ctx.dragState.id = null;
+            ctx.move(ctx.selectedIds.has(source) ? new Set(ctx.selectedIds) : new Set([source]), targetId);
+        });
+    }
+
+    function gppBuildManageFolder(folder, ctx, grid) {
+        const card = document.createElement('div');
+        card.className = grid ? 'gpp-lib-manage-grid-card' : 'gpp-lib-row';
+        card.dataset.itemId = folder.id;
+        card.draggable = true;
+        card.addEventListener('dragstart', event => {
+            ctx.dragState.id = folder.id;
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', folder.id);
+        });
+        card.addEventListener('dragend', () => { ctx.dragState.id = null; });
+        gppFolderDropTarget(card, folder.id, ctx);
+        const face = grid ? document.createElement('div') : card;
+        if (grid) {
+            face.className = 'gpp-lib-manage-grid-thumb-wrap';
+            card.appendChild(face);
+        }
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.checked = ctx.selectedIds.has(folder.id);
+        check.setAttribute('aria-label', 'Select ' + folder.name);
+        if (grid) {
+            check.className = 'gpp-lib-manage-grid-sel';
+            card.classList.toggle('gpp-lib-manage-grid-card-selected', check.checked);
+        }
+        check.addEventListener('change', () => {
+            if (check.checked) ctx.selectedIds.add(folder.id); else ctx.selectedIds.delete(folder.id);
+            card.classList.toggle('gpp-lib-manage-grid-card-selected', grid && check.checked);
+            ctx.syncBulkButtons();
+        });
+        face.appendChild(check);
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'gpp-lib-folder-open';
+        open.textContent = '📁';
+        open.title = 'Open ' + folder.name;
+        open.setAttribute('aria-label', open.title);
+        open.onclick = () => ctx.navigate(folder.id);
+        face.appendChild(open);
+        const name = document.createElement('div');
+        name.className = grid ? 'gpp-lib-manage-grid-name' : 'gpp-lib-row-name';
+        name.textContent = folder.name;
+        gppManageEditableName(name, card, folder, ctx, (item, value) => gppRenameFolder(item.id, value));
+        card.appendChild(name);
+        return card;
+    }
+
     async function gppLibraryToggleVisibility(template) {
         template.opacity = template.opacity > 0 ? 0 : 1;
         await gppState.persistTemplateState(template);
@@ -1330,10 +1406,16 @@
 
     function gppOpenManageTemplatesModal(onChange) {
         if (document.getElementById(GPP_LIB_MANAGE_ID)) return; // already open
+        if (!gppState.runtimeReady) {
+            gppInitRuntime().then(() => gppOpenManageTemplatesModal(onChange)).catch(err => window.alert(err.message));
+            return;
+        }
         gppLibraryInjectStyle();
 
         const selectedIds = new Set();
         const dragState = { id: null };
+        let currentFolder = null;
+        let exporting = false;
 
         const overlay = document.createElement('div');
         overlay.id = GPP_LIB_MANAGE_ID;
@@ -1373,11 +1455,28 @@
         closeBtn.textContent = '✕';
         closeBtn.setAttribute('aria-label', 'Close');
 
+        const addFolder = document.createElement('button');
+        addFolder.type = 'button';
+        addFolder.className = 'gpp-lib-btn';
+        addFolder.title = 'New folder';
+        addFolder.setAttribute('aria-label', addFolder.title);
+        addFolder.textContent = '📁＋';
+        addFolder.onclick = async () => {
+            const name = window.prompt('New folder name');
+            if (!name?.trim()) return;
+            try { await gppCreateFolder(name, currentFolder); renderList(); }
+            catch (err) { window.alert(err.message); }
+        };
+        headerRight.appendChild(addFolder);
         headerRight.appendChild(viewToggle);
         headerRight.appendChild(closeBtn);
         header.appendChild(title);
         header.appendChild(headerRight);
         panel.appendChild(header);
+        const pathBar = document.createElement('nav');
+        pathBar.className = 'gpp-lib-folder-path';
+        pathBar.setAttribute('aria-label', 'Folder location');
+        panel.appendChild(pathBar);
 
         const toolbar = document.createElement('div');
         toolbar.className = 'gpp-lib-manage-toolbar';
@@ -1409,6 +1508,10 @@
         deleteBtn.textContent = 'Delete selected';
         toolbar.appendChild(selectAllWrap);
         toolbar.appendChild(spacer);
+        const moveSelect = document.createElement('select');
+        moveSelect.className = 'gpp-lib-btn gpp-lib-folder-move';
+        moveSelect.setAttribute('aria-label', 'Move selected to folder');
+        toolbar.appendChild(moveSelect);
         toolbar.appendChild(showBtn);
         toolbar.appendChild(hideBtn);
         toolbar.appendChild(exportBtn);
@@ -1448,17 +1551,70 @@
         panel.appendChild(listEl);
 
         function syncBulkButtons() {
-            const templates = gppState.templates;
+            const visible = visibleItems();
             const any = selectedIds.size > 0;
-            showBtn.disabled = !any;
-            hideBtn.disabled = !any;
-            exportBtn.disabled = !any;
+            const hasTemplates = any && gppFolderSelection(selectedIds).templates.length > 0;
+            showBtn.disabled = !hasTemplates;
+            hideBtn.disabled = !hasTemplates;
+            exportBtn.disabled = !any || exporting;
             deleteBtn.disabled = !any;
-            selectAllCheckbox.checked = templates.length > 0 && selectedIds.size === templates.length;
-            selectAllCheckbox.indeterminate = selectedIds.size > 0 && selectedIds.size < templates.length;
+            moveSelect.disabled = !any;
+            for (const option of Array.from(moveSelect.options).slice(1)) {
+                option.disabled = gppFolderChain(option.value).some(folder => selectedIds.has(folder.id));
+            }
+            const checked = visible.filter(item => selectedIds.has(item.id)).length;
+            selectAllCheckbox.checked = !!visible.length && checked === visible.length;
+            selectAllCheckbox.indeterminate = checked > 0 && checked < visible.length;
+            listEl.classList.toggle('gpp-lib-manage-list-grid-selmode', any && gppManageViewMode === 'grid');
         }
 
-        const rowCtx = { selectedIds, dragState, renderList, onChange, syncBulkButtons, listEl };
+        function visibleItems() {
+            return [...gppDirectory.folders.values()].filter(f => f.parentId === currentFolder)
+                .concat(gppState.templates.filter(t => (gppDirectory.parents.get(t.id) || null) === currentFolder));
+        }
+        function navigate(id) {
+            currentFolder = id;
+            selectedIds.clear();
+            renderList();
+        }
+        async function move(ids, target) {
+            try {
+                await gppMoveItems(ids, target);
+                selectedIds.clear();
+            } catch (err) { window.alert(err.message); }
+            renderList();
+        }
+        moveSelect.onchange = () => {
+            const target = moveSelect.value || null;
+            moveSelect.selectedIndex = 0;
+            void move(new Set(selectedIds), target);
+        };
+        const rowCtx = { selectedIds, dragState, renderList, onChange, syncBulkButtons, listEl, navigate, move };
+
+        function renderFolderNavigation() {
+            pathBar.replaceChildren();
+            const root = { id: null, name: 'All projects' };
+            for (const folder of [root, ...gppFolderChain(currentFolder)]) {
+                if (pathBar.childElementCount) pathBar.append(' › ');
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'gpp-lib-btn';
+                button.textContent = folder.name;
+                if (currentFolder === folder.id) button.setAttribute('aria-current', 'location');
+                button.onclick = () => navigate(folder.id);
+                gppFolderDropTarget(button, folder.id, rowCtx);
+                pathBar.appendChild(button);
+            }
+            pathBar.hidden = currentFolder === null;
+            const placeholder = new Option('Move selected…', '');
+            placeholder.disabled = true;
+            moveSelect.replaceChildren(placeholder, new Option('All projects', ''));
+            for (const folder of gppDirectory.folders.values()) {
+                const path = gppFolderChain(folder.id).map(f => f.name).join(' › ');
+                moveSelect.add(new Option(path, folder.id));
+            }
+            moveSelect.selectedIndex = 0;
+        }
 
         function syncViewToggle() {
             gridViewBtn.classList.toggle('gpp-lib-manage-view-btn-active', gppManageViewMode === 'grid');
@@ -1481,35 +1637,39 @@
         function renderList() {
             // Selections for templates that no longer exist (e.g. deleted
             // from elsewhere while this modal was open) are dropped here.
-            const templates = gppState.templates;
-            const liveIds = new Set(templates.map(t => t.id));
+            if (!gppDirectory.folders.has(currentFolder)) currentFolder = null;
+            renderFolderNavigation();
+            const items = visibleItems();
+            const liveIds = new Set(items.map(t => t.id));
             selectedIds.forEach(id => { if (!liveIds.has(id)) selectedIds.delete(id); });
 
             const isGrid = gppManageViewMode === 'grid';
             listEl.classList.toggle('gpp-lib-manage-list-grid', isGrid);
             listEl.classList.toggle('gpp-lib-manage-list-grid-selmode', isGrid && selectedIds.size > 0);
             listEl.innerHTML = '';
-            if (!templates.length) {
+            if (!items.length) {
                 const empty = document.createElement('div');
                 empty.className = 'gpp-lib-manage-empty';
-                empty.textContent = 'No templates yet.';
+                empty.textContent = currentFolder ? 'This folder is empty.' : 'No templates yet.';
                 listEl.appendChild(empty);
-            } else if (isGrid) {
-                templates.forEach(template => listEl.appendChild(gppLibraryBuildManageGridCard(template, rowCtx)));
             } else {
-                templates.forEach(template => listEl.appendChild(gppLibraryBuildManageRow(template, rowCtx)));
+                for (const item of items) {
+                    const node = gppDirectory.folders.has(item.id) ? gppBuildManageFolder(item, rowCtx, isGrid)
+                        : isGrid ? gppLibraryBuildManageGridCard(item, rowCtx) : gppLibraryBuildManageRow(item, rowCtx);
+                    listEl.appendChild(node);
+                }
             }
             syncBulkButtons();
         }
 
         selectAllCheckbox.addEventListener('change', () => {
             selectedIds.clear();
-            if (selectAllCheckbox.checked) gppState.templates.forEach(t => selectedIds.add(t.id));
+            if (selectAllCheckbox.checked) visibleItems().forEach(t => selectedIds.add(t.id));
             renderList();
         });
 
         showBtn.addEventListener('click', () => {
-            const chosen = gppState.templates.filter(t => selectedIds.has(t.id));
+            const chosen = gppFolderSelection(selectedIds).templates;
             if (!chosen.length) return;
             (async () => {
                 for (const template of chosen) {
@@ -1524,7 +1684,7 @@
         });
 
         hideBtn.addEventListener('click', () => {
-            const chosen = gppState.templates.filter(t => selectedIds.has(t.id));
+            const chosen = gppFolderSelection(selectedIds).templates;
             if (!chosen.length) return;
             (async () => {
                 for (const template of chosen) {
@@ -1540,20 +1700,22 @@
 
         exportBtn.addEventListener('click', () => {
             (async () => {
-                const chosen = gppState.templates.filter(t => selectedIds.has(t.id));
-                if (!chosen.length) return;
+                const { templates: chosen, folders } = gppFolderSelection(selectedIds);
+                if (exporting || (!chosen.length && !folders.length)) return;
                 // One combined file, not one download per template — same
                 // {version, exportDate, images:[...]} shape the JSON import
                 // path already accepts.
+                exporting = true;
                 exportBtn.disabled = true;
                 setExportProgress(true, 0, 'Exporting 0 / ' + chosen.length + '…');
                 try {
                     await gppState.exportTemplatesAsJson(chosen, undefined, (fraction, label) => {
                         setExportProgress(true, fraction, label + ' (' + Math.round(fraction * chosen.length) + ' / ' + chosen.length + ')');
-                    });
+                    }, folders);
                 } catch (err) {
                     console.error('[GeoPixelcons++] Ghost++ bulk export failed:', err);
                 } finally {
+                    exporting = false;
                     setExportProgress(false);
                     syncBulkButtons(); // restores exportBtn.disabled from the current selection
                 }
@@ -1561,17 +1723,19 @@
         });
 
         deleteBtn.addEventListener('click', () => {
-            const chosen = gppState.templates.filter(t => selectedIds.has(t.id));
-            if (!chosen.length) return;
-            const label = chosen.length === 1 ? ('"' + (chosen[0].name || 'this template') + '"') : (chosen.length + ' templates');
+            const { templates: chosen, folders } = gppFolderSelection(selectedIds);
+            if (!chosen.length && !folders.length) return;
+            const label = folders.length ? folders.length + ' folder(s) and ' + chosen.length + ' template(s)'
+                : chosen.length === 1 ? ('"' + chosen[0].name + '"') : (chosen.length + ' templates');
             if (!confirm('Delete ' + label + '? This cannot be undone.')) return;
             (async () => {
-                for (const template of chosen) {
-                    try { await gppState.deleteTemplate(template); } catch (err) {
-                        console.error('[GeoPixelcons++] Ghost++ delete failed:', err);
-                    }
+                try {
+                    for (const template of chosen) await gppState.deleteTemplate(template);
+                    if (folders.length) await gppRemoveEmptyFolders(new Set(folders.map(f => f.id)));
+                    selectedIds.clear();
+                } catch (err) {
+                    window.alert('Could not finish deleting the selection. ' + err.message);
                 }
-                selectedIds.clear();
                 renderList();
                 onChange();
             })();

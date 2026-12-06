@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.21.2';
+    const VERSION = '2.22.0';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1609,9 +1609,10 @@
     // ============================================================
     const CHANGELOG = [
         {
-            version: '2.21.2',
+            version: '2.22.0',
             date: '2026-12-06',
             items: [
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Organize templates into folders in Manage Templates. Drag a template into a folder or select several and choose Move selected. JSON backups keep your folders together.' },
                 { type: 'fixed', extensions: ['Bulk Purchase Colors'], text: 'Buy All now previews and buys colors in the order you see in your queue. With Most used selected, it buys the colors your template uses most first.' },
             ]
         },
