@@ -385,7 +385,6 @@
             .gpp-lib-manage-grid-sel { top: 3px; left: 3px; }
             .gpp-lib-manage-grid-vis { top: 3px; right: 3px; }
             .gpp-lib-manage-grid-goto { bottom: 3px; left: 3px; }
-            .gpp-lib-manage-grid-sel-active { background: ${t2('#d97706', '#f9a825')}; color: ${t2('#ffffff', '#1e1e2e')}; opacity: 1; }
         `;
     }
 
@@ -1021,6 +1020,25 @@
         label.prepend(badge);
     }
 
+    function gppManageCheckbox(item, ctx, card, grid) {
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.checked = ctx.selectedIds.has(item.id);
+        check.title = 'Select for bulk actions';
+        check.setAttribute('aria-label', 'Select ' + (item.name || 'Untitled template'));
+        if (grid) {
+            check.className = 'gpp-lib-manage-grid-sel';
+            card.classList.toggle('gpp-lib-manage-grid-card-selected', check.checked);
+        }
+        check.addEventListener('click', event => event.stopPropagation());
+        check.addEventListener('change', () => {
+            if (check.checked) ctx.selectedIds.add(item.id); else ctx.selectedIds.delete(item.id);
+            if (grid) card.classList.toggle('gpp-lib-manage-grid-card-selected', check.checked);
+            ctx.syncBulkButtons();
+        });
+        return check;
+    }
+
     function gppLibraryBuildManageRow(template, ctx) {
         const row = document.createElement('div');
         row.dataset.itemId = template.id;
@@ -1064,14 +1082,7 @@
         handle.title = 'Drag to reorder or move into a folder';
         row.appendChild(handle);
 
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.checked = ctx.selectedIds.has(template.id);
-        checkbox.addEventListener('change', () => {
-            if (checkbox.checked) ctx.selectedIds.add(template.id); else ctx.selectedIds.delete(template.id);
-            ctx.syncBulkButtons();
-        });
-        row.appendChild(checkbox);
+        row.appendChild(gppManageCheckbox(template, ctx, row, false));
 
         const rowThumb = document.createElement('canvas');
         rowThumb.className = 'gpp-lib-row-thumb';
@@ -1161,10 +1172,8 @@
         const card = document.createElement('div');
         card.dataset.itemId = template.id;
         const focused = template.id === gppState.focusedTemplateId;
-        const selected = ctx.selectedIds.has(template.id);
         card.className = 'gpp-lib-manage-grid-card'
-            + (focused ? ' gpp-lib-manage-grid-card-focused' : '')
-            + (selected ? ' gpp-lib-manage-grid-card-selected' : '');
+            + (focused ? ' gpp-lib-manage-grid-card-focused' : '');
         card.title = template.name || 'Untitled template';
         card.draggable = true;
 
@@ -1216,22 +1225,7 @@
         // fit the square box without distorting non-square templates.
         thumbWrap.appendChild(gppLibraryRenderFullCanvas(template));
 
-        const selBtn = document.createElement('button');
-        selBtn.type = 'button';
-        selBtn.className = 'gpp-lib-manage-grid-sel' + (selected ? ' gpp-lib-manage-grid-sel-active' : '');
-        selBtn.textContent = selected ? '☑' : '☐';
-        selBtn.title = 'Select for bulk actions';
-        selBtn.addEventListener('click', event => {
-            event.stopPropagation();
-            const nowSelected = !ctx.selectedIds.has(template.id);
-            if (nowSelected) ctx.selectedIds.add(template.id); else ctx.selectedIds.delete(template.id);
-            selBtn.textContent = nowSelected ? '☑' : '☐';
-            selBtn.classList.toggle('gpp-lib-manage-grid-sel-active', nowSelected);
-            card.classList.toggle('gpp-lib-manage-grid-card-selected', nowSelected);
-            ctx.listEl.classList.toggle('gpp-lib-manage-list-grid-selmode', ctx.selectedIds.size > 0);
-            ctx.syncBulkButtons();
-        });
-        thumbWrap.appendChild(selBtn);
+        thumbWrap.appendChild(gppManageCheckbox(template, ctx, card, true));
 
         const visBtn = document.createElement('button');
         visBtn.type = 'button';
@@ -1361,20 +1355,7 @@
             face.className = 'gpp-lib-manage-grid-thumb-wrap';
             card.appendChild(face);
         }
-        const check = document.createElement('input');
-        check.type = 'checkbox';
-        check.checked = ctx.selectedIds.has(folder.id);
-        check.setAttribute('aria-label', 'Select ' + folder.name);
-        if (grid) {
-            check.className = 'gpp-lib-manage-grid-sel';
-            card.classList.toggle('gpp-lib-manage-grid-card-selected', check.checked);
-        }
-        check.addEventListener('change', () => {
-            if (check.checked) ctx.selectedIds.add(folder.id); else ctx.selectedIds.delete(folder.id);
-            card.classList.toggle('gpp-lib-manage-grid-card-selected', grid && check.checked);
-            ctx.syncBulkButtons();
-        });
-        face.appendChild(check);
+        face.appendChild(gppManageCheckbox(folder, ctx, card, grid));
         const open = document.createElement('button');
         open.type = 'button';
         open.className = 'gpp-lib-folder-open';

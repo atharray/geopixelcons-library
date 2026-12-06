@@ -40,6 +40,13 @@ export async function checkManageFolders() {
         gppOpenManageTemplatesModal(() => {});
         const projects = await newFolder('Projects');
         const empty = await newFolder('Empty');
+        const folderCheck = card(projects).querySelector('input[type=checkbox]');
+        const imageCheck = card(a.id).querySelector('input[type=checkbox]');
+        check(folderCheck && imageCheck && folderCheck.className === imageCheck.className, 'Folder and template selection controls differ');
+        const focused = gppState.focusedTemplateId;
+        imageCheck.click();
+        check(imageCheck.checked && gppState.focusedTemplateId === focused && modal(), 'Selecting a template loaded it or closed Manage');
+        imageCheck.click();
         card(projects).querySelector('.gpp-lib-folder-open').click();
         const nested = await newFolder('Drafts', projects);
         const cycle = await gppMoveItems(new Set([projects]), nested).then(() => false, () => true);

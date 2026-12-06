@@ -24,7 +24,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         { key: 'bulkPurchaseColors', name: 'Bulk Purchase Colors', icon: '🛒', desc: 'Advanced color purchasing with queue management.', features: ['Bulk color purchase with preview modal', 'Queue management in profile panel', 'Duplicate detection & insufficient-pixels handling', 'Purchase progress tracking'] },
         { key: 'ghostPlusPlus', name: 'Ghost++', icon: '👻', desc: 'A scalable, multi-template ghost/overlay manager that replaces the native ghost image tool.', features: ['Indexed-core rendering that scales to large, high-colour templates', 'Draggable, resizable, fully collapsible manager with a two-column layout', 'Thumbnail template library with hover preview, edit/teleport, and bulk export/delete', 'Sort/filter/search palette with hover-to-copy hex readout', 'Segmented completion progress bar with per-colour breakdown, unaffected by which colours are toggled on/off', 'One-click full-opacity template Preview toggle'] },
         { key: 'guildOverhaul', name: 'Guild Overhaul', icon: '⚔️', desc: 'Comprehensive guild interface improvements.', features: ['Enhanced member management UI', 'Bank/treasury system', 'Color limit tracking', 'Role hierarchy display', 'Guild-specific moderation tools'] },
-        { key: 'hidePaintMenu', name: 'Paint Menu Controls', icon: '🫣', desc: 'Adds a collapse/expand toggle for the bottom controls panel.', features: ['Collapse & expand the bottom paint controls', 'Reposition controls (left/center/right)', 'Optional toolbar scale changes controls and height without changing paint-panel width', 'Smooth CSS animations'] },
+        { key: 'hidePaintMenu', name: 'Paint Menu Controls', icon: '🫣', desc: 'Adds a collapse/expand toggle for the bottom controls panel.', features: ['Collapse & expand the bottom paint controls', 'See the charge on each paint layer button', 'Reposition controls (left/center/right)', 'Optional toolbar scale changes controls and height without changing paint-panel width', 'Smooth CSS animations'] },
         { key: 'paintBrushSwap', name: 'Paint Brush Overhaul', icon: '🖌️', desc: 'Rapid paintbrush tool switching with keyboard shortcuts.', features: ['Configurable keyboard shortcuts for brush swap', 'Brush preset profiles for different painting patterns', 'Quick-switch between brush types'] },
         { key: 'regionScreenshot', name: 'Region Screenshot', icon: '📸', desc: 'Capture region-level screenshots with coordinate overlays.', features: ['Region image capture with coordinate overlay', 'Alpha channel support', 'Save as PNG directly'] },
         { key: 'regionsHighscore', name: 'Regions Highscore', icon: '🏆', desc: 'Displays regional pixel/color contribution rankings.', features: ['Sort rankings by player or guild', 'Filter by pixel count, color, or region', 'Historical contribution statistics'] },
@@ -1625,6 +1625,9 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             date: '2026-12-06',
             items: [
                 { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Organize templates into folders in Manage Templates. Drag a template into a folder or select several and choose Move selected. JSON backups keep your folders together.' },
+                { type: 'changed', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Templates and folders now use the same corner checkbox for bulk actions.' },
+                { type: 'added', extensions: ['Paint Menu Controls'], text: 'See how much charge you have on World and Christmas at the same time. Both layer buttons and the Paint button stay within reach when you collapse the palette.' },
+                { type: 'fixed', extensions: ['Misc'], text: 'Shift Lock stays on when you switch windows and come back. If you turn on Start in Shift Lock, you can also drag to paint right after refreshing.' },
                 { type: 'fixed', extensions: ['Bulk Purchase Colors'], text: 'Buy All now previews and buys colors in the order you see in your queue. With Most used selected, it buys the colors your template uses most first.' },
             ]
         },
@@ -13782,7 +13785,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             .gpp-lib-manage-grid-sel { top: 3px; left: 3px; }
             .gpp-lib-manage-grid-vis { top: 3px; right: 3px; }
             .gpp-lib-manage-grid-goto { bottom: 3px; left: 3px; }
-            .gpp-lib-manage-grid-sel-active { background: ${t2('#d97706', '#f9a825')}; color: ${t2('#ffffff', '#1e1e2e')}; opacity: 1; }
         `;
     }
 
@@ -14418,6 +14420,25 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         label.prepend(badge);
     }
 
+    function gppManageCheckbox(item, ctx, card, grid) {
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.checked = ctx.selectedIds.has(item.id);
+        check.title = 'Select for bulk actions';
+        check.setAttribute('aria-label', 'Select ' + (item.name || 'Untitled template'));
+        if (grid) {
+            check.className = 'gpp-lib-manage-grid-sel';
+            card.classList.toggle('gpp-lib-manage-grid-card-selected', check.checked);
+        }
+        check.addEventListener('click', event => event.stopPropagation());
+        check.addEventListener('change', () => {
+            if (check.checked) ctx.selectedIds.add(item.id); else ctx.selectedIds.delete(item.id);
+            if (grid) card.classList.toggle('gpp-lib-manage-grid-card-selected', check.checked);
+            ctx.syncBulkButtons();
+        });
+        return check;
+    }
+
     function gppLibraryBuildManageRow(template, ctx) {
         const row = document.createElement('div');
         row.dataset.itemId = template.id;
@@ -14461,14 +14482,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         handle.title = 'Drag to reorder or move into a folder';
         row.appendChild(handle);
 
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.checked = ctx.selectedIds.has(template.id);
-        checkbox.addEventListener('change', () => {
-            if (checkbox.checked) ctx.selectedIds.add(template.id); else ctx.selectedIds.delete(template.id);
-            ctx.syncBulkButtons();
-        });
-        row.appendChild(checkbox);
+        row.appendChild(gppManageCheckbox(template, ctx, row, false));
 
         const rowThumb = document.createElement('canvas');
         rowThumb.className = 'gpp-lib-row-thumb';
@@ -14558,10 +14572,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const card = document.createElement('div');
         card.dataset.itemId = template.id;
         const focused = template.id === gppState.focusedTemplateId;
-        const selected = ctx.selectedIds.has(template.id);
         card.className = 'gpp-lib-manage-grid-card'
-            + (focused ? ' gpp-lib-manage-grid-card-focused' : '')
-            + (selected ? ' gpp-lib-manage-grid-card-selected' : '');
+            + (focused ? ' gpp-lib-manage-grid-card-focused' : '');
         card.title = template.name || 'Untitled template';
         card.draggable = true;
 
@@ -14613,22 +14625,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         // fit the square box without distorting non-square templates.
         thumbWrap.appendChild(gppLibraryRenderFullCanvas(template));
 
-        const selBtn = document.createElement('button');
-        selBtn.type = 'button';
-        selBtn.className = 'gpp-lib-manage-grid-sel' + (selected ? ' gpp-lib-manage-grid-sel-active' : '');
-        selBtn.textContent = selected ? '☑' : '☐';
-        selBtn.title = 'Select for bulk actions';
-        selBtn.addEventListener('click', event => {
-            event.stopPropagation();
-            const nowSelected = !ctx.selectedIds.has(template.id);
-            if (nowSelected) ctx.selectedIds.add(template.id); else ctx.selectedIds.delete(template.id);
-            selBtn.textContent = nowSelected ? '☑' : '☐';
-            selBtn.classList.toggle('gpp-lib-manage-grid-sel-active', nowSelected);
-            card.classList.toggle('gpp-lib-manage-grid-card-selected', nowSelected);
-            ctx.listEl.classList.toggle('gpp-lib-manage-list-grid-selmode', ctx.selectedIds.size > 0);
-            ctx.syncBulkButtons();
-        });
-        thumbWrap.appendChild(selBtn);
+        thumbWrap.appendChild(gppManageCheckbox(template, ctx, card, true));
 
         const visBtn = document.createElement('button');
         visBtn.type = 'button';
@@ -14758,20 +14755,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             face.className = 'gpp-lib-manage-grid-thumb-wrap';
             card.appendChild(face);
         }
-        const check = document.createElement('input');
-        check.type = 'checkbox';
-        check.checked = ctx.selectedIds.has(folder.id);
-        check.setAttribute('aria-label', 'Select ' + folder.name);
-        if (grid) {
-            check.className = 'gpp-lib-manage-grid-sel';
-            card.classList.toggle('gpp-lib-manage-grid-card-selected', check.checked);
-        }
-        check.addEventListener('change', () => {
-            if (check.checked) ctx.selectedIds.add(folder.id); else ctx.selectedIds.delete(folder.id);
-            card.classList.toggle('gpp-lib-manage-grid-card-selected', grid && check.checked);
-            ctx.syncBulkButtons();
-        });
-        face.appendChild(check);
+        face.appendChild(gppManageCheckbox(folder, ctx, card, grid));
         const open = document.createElement('button');
         open.type = 'button';
         open.className = 'gpp-lib-folder-open';
@@ -17076,7 +17060,45 @@ window.changeColor=function(color){
         try {
             (function _init_hidePaintMenu() {
 
+    function showLayerCharges(bottomControls, energyDisplay) {
+        const lists = bottomControls.querySelectorAll('#paintLayerOptions, #paintLayerOptionsMobile');
+        if (!lists.length) return;
+        const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+
+        function refreshCharges() {
+            if (!page.getPaintableEvents || !page.computeEnergyState || !page.getEventEnergyEntry) return;
+            const world = gppEvalPageExpr('userData');
+            const layers = [{ id: 0, name: 'World' }, ...page.getPaintableEvents()];
+            const charges = layers.map(({ id }) => {
+                const pool = id === 0 ? world : page.getEventEnergyEntry(id);
+                if (!Number.isFinite(pool?.energy) || !Number.isFinite(pool.maxEnergy)) return null;
+                const { current } = page.computeEnergyState(pool);
+                return Number.isFinite(current) ? current + '/' + pool.maxEnergy : null;
+            });
+            for (const list of lists) {
+                // GeoPixels builds both lists in this order and replaces the buttons on a switch.
+                // Keep textContent as the original layer name for Ghost++ template restoration.
+                Array.from(list.children).forEach((button, i) => {
+                    const name = button.textContent;
+                    if (button.getAttribute('role') !== 'radio' || name !== layers[i]?.name) return;
+                    const charge = charges[i];
+                    const suffix = '(' + (charge ?? '—') + ')';
+                    if (button.dataset.gpcLayerCharge === suffix) return;
+                    button.dataset.gpcLayerCharge = suffix;
+                    button.setAttribute('aria-label', name + (charge ? ' ' + suffix : ' (charge unavailable)'));
+                });
+            }
+        }
+
+        const observer = new MutationObserver(refreshCharges);
+        // The native clock repaints this counter after recharge, spending, and server sync.
+        observer.observe(energyDisplay, { childList: true, characterData: true, subtree: true });
+        for (const list of lists) observer.observe(list, { childList: true });
+        refreshCharges();
+    }
+
     const runPaintMenuInit = (bottomControls, energyDisplay) => {
+        showLayerCharges(bottomControls, energyDisplay);
         // --- 1. CONFIGURATION & STATE ---
         let isCollapsed = false;
         let isTop = false; // whether panel is docked to top
@@ -17522,6 +17544,29 @@ window.changeColor=function(color){
                     #gpc-pmc-scale-tab { pointer-events: auto; margin-left: 2px; }
                     #gpc-paint-menu-toolbar.gpc-pmc-scale-popover-open { z-index: 1200 !important; }
                     #gpc-pmc-scale-popover[hidden] { display: none; }
+                    :is(#paintLayerOptions, #paintLayerOptionsMobile) { flex-wrap: wrap; }
+                    :is(#paintLayerOptions, #paintLayerOptionsMobile) [data-gpc-layer-charge] {
+                        max-width: none; font-variant-numeric: tabular-nums;
+                    }
+                    [data-gpc-layer-charge]::after { content: ' ' attr(data-gpc-layer-charge); }
+                    #mobilePanel :has(> #paintLayerOptionsMobile:not(.hidden) [data-gpc-layer-charge]) {
+                        flex-wrap: wrap; height: auto;
+                    }
+                    #paintLayerOptionsMobile:not(.hidden):has([data-gpc-layer-charge]) {
+                        order: 1; flex: 0 0 100%; justify-content: flex-start;
+                    }
+                    /* Leave the layer and Paint rows on screen at either dock while the palette is folded. */
+                    #bottomControls.gpc-pmc-collapsed:has([role="radio"][data-gpc-layer-charge]:nth-child(2)) {
+                        --gpc-pmc-fold-y: 0px;
+                    }
+                    #bottomControls.gpc-pmc-collapsed .gpc-pmc-scale-content:has([data-gpc-layer-charge]:nth-child(2))
+                        > :not(#gpc-paint-menu-toolbar, #paintLayerBar, :has(#commitBtn, #commitBtnMobile, #paintLayerOptionsMobile)) {
+                        display: none !important;
+                    }
+                    #bottomControls.gpc-pmc-collapsed .gpc-pmc-scale-content:has([data-gpc-layer-charge]:nth-child(2))
+                        > #gpc-native-top-bar.gpc-hidden { display: flex !important; }
+                    #bottomControls.gpc-pmc-collapsed #mobilePanel:has(#paintLayerOptionsMobile [data-gpc-layer-charge]:nth-child(2))
+                        #mobileColorsToggle { display: none; }
                 `;
             };
             const ensureContent = () => {
@@ -17874,9 +17919,9 @@ window.changeColor=function(color){
                 if (compactBrush2) { compactBrush2.style.borderRadius = '8px 8px 0 0'; compactBrush2.style.borderBottom = 'none'; compactBrush2.style.borderTop = ''; }
             }
 
-            const yTransform = isCollapsed
-                ? (isTop ? `translateY(calc(-100% + ${COLLAPSE_OFFSET}px))` : `translateY(calc(100% - ${COLLAPSE_OFFSET}px))`)
-                : 'translateY(0)';
+            bottomControls.classList.toggle('gpc-pmc-collapsed', isCollapsed);
+            const foldY = isTop ? `calc(-100% + ${COLLAPSE_OFFSET}px)` : `calc(100% - ${COLLAPSE_OFFSET}px)`;
+            const yTransform = isCollapsed ? `translateY(var(--gpc-pmc-fold-y, ${foldY}))` : 'translateY(0)';
 
             bottomControls.style.left = '50%';
             bottomControls.style.right = 'auto';
@@ -20812,29 +20857,49 @@ patch();
     // ============================================================
     //  SETTING: Start in Shift Lock [startShiftLock]
     // ============================================================
-    if (_settings.startShiftLock) {
+    {
         try {
-            // GeoPixels keeps shiftDown in the page's lexical scope. Its
-            // keybind handlers can reset it without calling toggleShiftDown.
-            function installShiftLock() {
-                if (typeof shiftDown === 'undefined' || typeof window.toggleShiftDown !== 'function') return;
-                let buttonLock = false;
+            function installShiftLock(startLocked) {
+                if (typeof shiftDown === 'undefined' || typeof window.toggleShiftDown !== 'function') {
+                    const retry = () => installShiftLock(startLocked);
+                    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', retry, { once: true });
+                    else if (document.readyState === 'interactive') window.addEventListener('load', retry, { once: true });
+                    return;
+                }
+                // The site shares shiftDown between a held key and the lock button.
+                // Only the button changes the player's choice to keep drawing.
+                let buttonLock = !!document.querySelector('#shiftLockBtn.bg-blue-200, #shiftLockBtn_Bottom.bg-blue-200');
                 const toggle = window.toggleShiftDown;
                 window.toggleShiftDown = function (...args) {
+                    shiftDown = buttonLock;
                     const result = toggle.apply(this, args);
                     buttonLock = shiftDown;
                     return result;
                 };
-                if (!shiftDown) window.toggleShiftDown();
-                const clearReleasedLock = () => {
-                    if (!shiftDown) buttonLock = false;
+                if (startLocked && !buttonLock) window.toggleShiftDown();
+
+                const restoreLock = () => {
+                    if (buttonLock) shiftDown = true;
                 };
-                window.addEventListener('keyup', clearReleasedLock);
-                window.addEventListener('blur', clearReleasedLock);
-                document.addEventListener('visibilitychange', clearReleasedLock);
+                // Shortcut setup runs again after account preferences load. Allow its
+                // normal cancellation of held Space/pan keys, then restore the lock.
+                const reset = window.resetKeyboardState;
+                if (typeof reset === 'function') {
+                    window.resetKeyboardState = function (...args) {
+                        const result = reset.apply(this, args);
+                        restoreLock();
+                        return result;
+                    };
+                }
+                // Listeners registered before installation can still hold the original
+                // reset function. Restore on return, and after the site's document keyup.
+                window.addEventListener('focus', restoreLock);
+                window.addEventListener('keyup', restoreLock);
+                document.addEventListener('visibilitychange', () => { if (!document.hidden) restoreLock(); });
+                restoreLock();
 
                 const find = window.FindRandomArt;
-                if (typeof find !== 'function') return;
+                if (!startLocked || typeof find !== 'function') return;
                 window.FindRandomArt = function (...args) {
                     if (!buttonLock || !shiftDown) return find.apply(this, args);
                     // The native function chooses its destination synchronously.
@@ -20848,7 +20913,7 @@ patch();
                 };
             }
             const script = document.createElement('script');
-            script.textContent = '(' + installShiftLock.toString() + ')();';
+            script.textContent = '(' + installShiftLock.toString() + ')(' + !!_settings.startShiftLock + ');';
             (document.head || document.documentElement).appendChild(script);
             script.remove();
             _featureStatus.startShiftLock = 'ok';

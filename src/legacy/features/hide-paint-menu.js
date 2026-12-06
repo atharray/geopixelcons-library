@@ -17,7 +17,45 @@
         try {
             (function _init_hidePaintMenu() {
 
+    function showLayerCharges(bottomControls, energyDisplay) {
+        const lists = bottomControls.querySelectorAll('#paintLayerOptions, #paintLayerOptionsMobile');
+        if (!lists.length) return;
+        const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+
+        function refreshCharges() {
+            if (!page.getPaintableEvents || !page.computeEnergyState || !page.getEventEnergyEntry) return;
+            const world = gppEvalPageExpr('userData');
+            const layers = [{ id: 0, name: 'World' }, ...page.getPaintableEvents()];
+            const charges = layers.map(({ id }) => {
+                const pool = id === 0 ? world : page.getEventEnergyEntry(id);
+                if (!Number.isFinite(pool?.energy) || !Number.isFinite(pool.maxEnergy)) return null;
+                const { current } = page.computeEnergyState(pool);
+                return Number.isFinite(current) ? current + '/' + pool.maxEnergy : null;
+            });
+            for (const list of lists) {
+                // GeoPixels builds both lists in this order and replaces the buttons on a switch.
+                // Keep textContent as the original layer name for Ghost++ template restoration.
+                Array.from(list.children).forEach((button, i) => {
+                    const name = button.textContent;
+                    if (button.getAttribute('role') !== 'radio' || name !== layers[i]?.name) return;
+                    const charge = charges[i];
+                    const suffix = '(' + (charge ?? '—') + ')';
+                    if (button.dataset.gpcLayerCharge === suffix) return;
+                    button.dataset.gpcLayerCharge = suffix;
+                    button.setAttribute('aria-label', name + (charge ? ' ' + suffix : ' (charge unavailable)'));
+                });
+            }
+        }
+
+        const observer = new MutationObserver(refreshCharges);
+        // The native clock repaints this counter after recharge, spending, and server sync.
+        observer.observe(energyDisplay, { childList: true, characterData: true, subtree: true });
+        for (const list of lists) observer.observe(list, { childList: true });
+        refreshCharges();
+    }
+
     const runPaintMenuInit = (bottomControls, energyDisplay) => {
+        showLayerCharges(bottomControls, energyDisplay);
         // --- 1. CONFIGURATION & STATE ---
         let isCollapsed = false;
         let isTop = false; // whether panel is docked to top
@@ -463,6 +501,29 @@
                     #gpc-pmc-scale-tab { pointer-events: auto; margin-left: 2px; }
                     #gpc-paint-menu-toolbar.gpc-pmc-scale-popover-open { z-index: 1200 !important; }
                     #gpc-pmc-scale-popover[hidden] { display: none; }
+                    :is(#paintLayerOptions, #paintLayerOptionsMobile) { flex-wrap: wrap; }
+                    :is(#paintLayerOptions, #paintLayerOptionsMobile) [data-gpc-layer-charge] {
+                        max-width: none; font-variant-numeric: tabular-nums;
+                    }
+                    [data-gpc-layer-charge]::after { content: ' ' attr(data-gpc-layer-charge); }
+                    #mobilePanel :has(> #paintLayerOptionsMobile:not(.hidden) [data-gpc-layer-charge]) {
+                        flex-wrap: wrap; height: auto;
+                    }
+                    #paintLayerOptionsMobile:not(.hidden):has([data-gpc-layer-charge]) {
+                        order: 1; flex: 0 0 100%; justify-content: flex-start;
+                    }
+                    /* Leave the layer and Paint rows on screen at either dock while the palette is folded. */
+                    #bottomControls.gpc-pmc-collapsed:has([role="radio"][data-gpc-layer-charge]:nth-child(2)) {
+                        --gpc-pmc-fold-y: 0px;
+                    }
+                    #bottomControls.gpc-pmc-collapsed .gpc-pmc-scale-content:has([data-gpc-layer-charge]:nth-child(2))
+                        > :not(#gpc-paint-menu-toolbar, #paintLayerBar, :has(#commitBtn, #commitBtnMobile, #paintLayerOptionsMobile)) {
+                        display: none !important;
+                    }
+                    #bottomControls.gpc-pmc-collapsed .gpc-pmc-scale-content:has([data-gpc-layer-charge]:nth-child(2))
+                        > #gpc-native-top-bar.gpc-hidden { display: flex !important; }
+                    #bottomControls.gpc-pmc-collapsed #mobilePanel:has(#paintLayerOptionsMobile [data-gpc-layer-charge]:nth-child(2))
+                        #mobileColorsToggle { display: none; }
                 `;
             };
             const ensureContent = () => {
@@ -815,9 +876,9 @@
                 if (compactBrush2) { compactBrush2.style.borderRadius = '8px 8px 0 0'; compactBrush2.style.borderBottom = 'none'; compactBrush2.style.borderTop = ''; }
             }
 
-            const yTransform = isCollapsed
-                ? (isTop ? `translateY(calc(-100% + ${COLLAPSE_OFFSET}px))` : `translateY(calc(100% - ${COLLAPSE_OFFSET}px))`)
-                : 'translateY(0)';
+            bottomControls.classList.toggle('gpc-pmc-collapsed', isCollapsed);
+            const foldY = isTop ? `calc(-100% + ${COLLAPSE_OFFSET}px)` : `calc(100% - ${COLLAPSE_OFFSET}px)`;
+            const yTransform = isCollapsed ? `translateY(var(--gpc-pmc-fold-y, ${foldY}))` : 'translateY(0)';
 
             bottomControls.style.left = '50%';
             bottomControls.style.right = 'auto';
