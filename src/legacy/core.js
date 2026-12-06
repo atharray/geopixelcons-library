@@ -1612,7 +1612,7 @@
             version: '2.21.1',
             date: '2026-12-05',
             items: [
-                { type: 'fixed', extensions: ['Ghost++'], text: 'Back up your templates as JSON and import them again to restore each one to its saved spot on World or Christmas. Unplaced templates stay unplaced.' },
+                { type: 'fixed', extensions: ['Ghost++'], text: 'Fixed export issue where project layers were not saved properly' },
             ]
         },
         {
