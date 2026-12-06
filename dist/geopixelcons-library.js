@@ -1,4 +1,4 @@
-/* GeoPixelcons Library v2.21.0 - readable release bundle */
+/* GeoPixelcons Library v2.21.1 - readable release bundle */
 /* The legacy program is intentionally evaluated only when the shell calls boot(). */
 var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const LIBRARY_VERSION = '2.21.1'; // x-release-please-version
