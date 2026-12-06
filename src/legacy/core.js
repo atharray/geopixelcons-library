@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.21.0';
+    const VERSION = '2.21.1';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1608,6 +1608,13 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.21.1',
+            date: '2026-12-05',
+            items: [
+                { type: 'fixed', extensions: ['Ghost++'], text: 'Back up your templates as JSON and import them again to restore each one to its saved spot on World or Christmas. Unplaced templates stay unplaced.' },
+            ]
+        },
         {
             version: '2.21.0',
             date: '2026-12-05',
