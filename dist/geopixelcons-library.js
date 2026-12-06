@@ -1,4 +1,4 @@
-/* GeoPixelcons Library v2.20.1 - readable release bundle */
+/* GeoPixelcons Library v2.21.0 - readable release bundle */
 /* The legacy program is intentionally evaluated only when the shell calls boot(). */
 var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const LIBRARY_VERSION = '2.21.0'; // x-release-please-version
@@ -14,7 +14,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 (function () {
     'use strict';
 
-    const VERSION = '2.21.0';
+    const VERSION = '2.21.1';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1620,6 +1620,13 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.21.1',
+            date: '2026-12-05',
+            items: [
+                { type: 'fixed', extensions: ['Ghost++'], text: 'Fixed export issue where project layers were not saved properly' },
+            ]
+        },
         {
             version: '2.21.0',
             date: '2026-12-05',
@@ -4511,7 +4518,20 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         return stub;
     }
 
-    async function gppIngestImageFile(file, onProgress) {
+    function gppApplyImportedPlacement(template, entry, existingTemplate) {
+        const layer = typeof entry?.lastPaintLayer === 'string' ? entry.lastPaintLayer.trim() : '';
+        template.lastPaintLayer = layer || existingTemplate?.lastPaintLayer || gppCurrentPaintLayerName() || 'World';
+        // An explicit null in a backup restores an unplaced template. Older
+        // bulk exports only carried coordinates in the PNG header.
+        const position = entry?.position;
+        if (position === null || (Number.isInteger(position?.gridX) && Number.isInteger(position?.gridY))) {
+            template.position = position;
+        } else {
+            template.position = existingTemplate?.position || template.position;
+        }
+    }
+
+    async function gppIngestImageFile(file, onProgress, entry) {
         onProgress && onProgress(0, 'Starting');
         const result = await gppDecodeImageBlob(file, onProgress);
         const name = (file.name || 'Untitled template').replace(/\.[a-z0-9]+$/i, '');
@@ -4575,8 +4595,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             template.opacity = supersedes.opacity;
             template.locked = supersedes.locked;
             template.groupNoise = supersedes.groupNoise;
-            template.lastPaintLayer = supersedes.lastPaintLayer;
-            template.position = supersedes.position || template.position;
             template.mask = supersedes.mask;
         }
         if (existingIndex !== -1) {
@@ -4585,7 +4603,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             if (privateMatch) await gppRemoveSupersededPrivateTemplate(privateMatch);
             gppTemplates.push(template);
         }
-        template.lastPaintLayer ||= gppCurrentPaintLayerName() || 'World';
+        gppApplyImportedPlacement(template, entry, supersedes);
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);
@@ -4607,14 +4625,9 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     //      template data, `{kind:'ghost-plus-plus-template', ...}`.
     //   2. GeoPixelcons++ Ghost Template Manager's history-export format —
     //      `{version, exportDate, images:[{name, imageData (base64 PNG),
-    //      mimeType, ...}]}`. Each embedded PNG already carries GTM's own
-    //      position-header packets (the same 5-pixel-packet marker format
-    //      gpp-core.js's decodePositionHeader/POSITION_MARKER implements),
-    //      so once decoded back to a real image file it runs through the
-    //      ordinary image-ingest pipeline unmodified — no separate parsing
-    //      needed for position data. A single GTM export can bundle several
-    //      images, so this always returns an ARRAY of created templates
-    //      (length 1 for our own format).
+    //      mimeType, ...}]}`. Ghost++ includes placement metadata per image.
+    //      Older bundles can carry coordinates in a PNG position header.
+    // Both paths return an array of templates.
     async function gppIngestJsonFile(file, onProgress) {
         const text = await file.text();
         const parsed = JSON.parse(text);
@@ -4628,7 +4641,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 const blob = gppBase64ToBlob(entry.imageData, mimeType);
                 const ext = mimeType.split('/')[1] || 'png';
                 const imageFile = new File([blob], (entry.name || 'Imported template') + '.' + ext, { type: mimeType });
-                const createdTemplate = await gppIngestImageFile(imageFile, onProgress);
+                const createdTemplate = await gppIngestImageFile(imageFile, onProgress, entry);
                 // GTM's own history-export format bundles a per-image groupNoise
                 // flag (ghost-template-manager.js's exportToZip/exportSelectedToJson)
                 // — apply it here rather than leaving every re-imported template
@@ -4653,7 +4666,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             width: parsed.width,
             height: parsed.height,
             indexType: parsed.indexType,
-            indices: gppCreateCore().makeIndexArray(parsed.indexType, 0, new Uint8Array(parsed.indices).buffer),
+            indices: gppCreateCore().makeIndexArray(parsed.indexType, 0, parsed.indices),
             palette: Uint32Array.from(parsed.palette),
             counts: Uint32Array.from(parsed.counts),
             opaquePixelCount: parsed.opaquePixelCount,
@@ -4698,8 +4711,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             template.opacity = supersedes.opacity;
             template.locked = supersedes.locked;
             template.groupNoise = supersedes.groupNoise;
-            template.lastPaintLayer = supersedes.lastPaintLayer;
-            template.position = supersedes.position || template.position;
             template.mask = supersedes.mask;
         }
         if (existingIndex !== -1) {
@@ -4708,7 +4719,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             if (privateMatch) await gppRemoveSupersededPrivateTemplate(privateMatch);
             gppTemplates.push(template);
         }
-        template.lastPaintLayer ||= gppCurrentPaintLayerName() || 'World';
+        gppApplyImportedPlacement(template, parsed, supersedes);
         await gppPersistTemplateState(template);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);
@@ -4733,6 +4744,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             quantized: template.quantized,
             poorMatchPixelCount: template.poorMatchPixelCount,
             position: template.position,
+            lastPaintLayer: template.lastPaintLayer || 'World',
             opacity: template.opacity,
             groupNoise: !!template.groupNoise,
         };
@@ -4755,7 +4767,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         let rgba = core.indexedToRgba(template.indices, template.indexType, template.palette);
         let width = template.width;
         let height = template.height;
-        if (template.position) {
+        if (template.position && width >= 5) {
             const encoded = core.encodePositionHeader(rgba, width, height, template.position);
             rgba = encoded.rgba;
             width = encoded.width;
@@ -4808,7 +4820,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // {version, exportDate, images:[...]} shape gppIngestJsonFile already
     // accepts on import (see its GTM-compatibility branch), rather than one
     // download per template. Each image is re-encoded back to a real PNG
-    // (with a position header when placed) so the file is a genuine,
+    // (with a position header when placed and at least five pixels wide) so the file is a genuine,
     // portable image export, not just a dump of internal index buffers.
     // `onProgress(fraction, label)` is optional (same shape as
     // gppIngestImageFile's own callback) — the Manage Templates modal uses
@@ -4830,6 +4842,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                     templateId: hash,
                     imageData: encoded[i],
                     mimeType: 'image/png',
+                    lastPaintLayer: template.lastPaintLayer || 'World',
+                    position: template.position || null,
                     groupNoise: !!template.groupNoise,
                 };
                 completed++;

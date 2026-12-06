@@ -733,6 +733,100 @@ function buildDriverScript() {
         }
         return "desktop and mobile layer choices persist per template without placing or moving either image";
     });`);
+    L.push(`  await step("json.template-paint-layer", async function () {
+        const originalFocus = gppState.focusedTemplateId;
+        const canvas = document.createElement('canvas');
+        const entries = [];
+        async function captureExport(write) {
+            const create = URL.createObjectURL;
+            let json;
+            URL.createObjectURL = blob => {
+                if (blob.type === 'application/json') json = blob;
+                return create.call(URL, blob);
+            };
+            try { await write(); } finally { URL.createObjectURL = create; }
+            return json;
+        }
+        async function checkLayers(items, expected) {
+            const states = await idbGetAll('templateState');
+            items.forEach((item, i) => {
+                const stored = states.find(row => row.id === item.id);
+                if (item.lastPaintLayer !== expected[i] || stored?.lastPaintLayer !== expected[i]) {
+                    throw new Error(item.name + ': expected ' + expected[i] + ', got ' + item.lastPaintLayer);
+                }
+            });
+        }
+        try {
+            for (const layer of ['Christmas', 'World']) {
+                // This placed template is too narrow for a PNG position marker
+                // and has enough distinct colors to require 16-bit indices.
+                canvas.width = layer === 'Christmas' ? 2 : 8;
+                canvas.height = layer === 'Christmas' ? 129 : 2;
+                const ctx = canvas.getContext('2d');
+                const image = ctx.createImageData(canvas.width, canvas.height);
+                for (let i = 0; i < image.data.length / 4; i++) {
+                    image.data.set([i & 255, i >> 8, 123, 255], i * 4);
+                }
+                ctx.putImageData(image, 0, 0);
+                const png = await new Promise(resolve => canvas.toBlob(resolve));
+                const name = 'json-layer-' + layer;
+                const item = await gppState.ingestImageFile(new File([png], name + '.png', { type: 'image/png' }));
+                item.lastPaintLayer = layer;
+                entries.push(item);
+            }
+            entries[0].position = { gridX: -17, gridY: 23 };
+            const single = await captureExport(() => gppState.exportTemplateAsJson(entries[0]));
+            const bulk = await captureExport(() => gppState.exportTemplatesAsJson(entries));
+            for (const item of entries) await gppState.deleteTemplate(item);
+
+            const [fresh] = await gppState.ingestJsonFile(single);
+            await checkLayers([fresh], ['Christmas']);
+            if (fresh.indexType !== 'u16' || fresh.indices[257] !== entries[0].indices[257]) throw new Error('single JSON lost color indices');
+            if (fresh.position?.gridX !== -17 || fresh.position?.gridY !== 23) throw new Error('single JSON lost position');
+            fresh.lastPaintLayer = 'World';
+            fresh.position = { gridX: 5, gridY: 6 };
+            const singleAgain = await gppState.ingestJsonFile(single);
+            await checkLayers(singleAgain, ['Christmas']);
+            if (singleAgain[0].position.gridX !== -17) throw new Error('single JSON kept stale position');
+            await gppState.deleteTemplate(fresh);
+
+            const mixed = await gppState.ingestJsonFile(bulk);
+            await checkLayers(mixed, ['Christmas', 'World']);
+            if (mixed[0].height !== 129 || mixed[0].width !== 2) throw new Error('bulk JSON changed image dimensions');
+            if (mixed[0].position?.gridX !== -17 || mixed[0].position?.gridY !== 23) throw new Error('bulk JSON lost position');
+            mixed[0].lastPaintLayer = 'World';
+            mixed[1].lastPaintLayer = 'Christmas';
+            mixed[0].position = mixed[1].position = { gridX: 5, gridY: 6 };
+            const bulkAgain = await gppState.ingestJsonFile(bulk);
+            await checkLayers(bulkAgain, ['Christmas', 'World']);
+            if (bulkAgain[0].position.gridX !== -17 || bulkAgain[1].position !== null) throw new Error('bulk JSON kept stale position');
+
+            const legacy = JSON.parse(await bulk.text());
+            for (const entry of legacy.images) {
+                delete entry.lastPaintLayer;
+                delete entry.position;
+            }
+            const items = await gppState.ingestJsonFile(new Blob([JSON.stringify(legacy)]));
+            await checkLayers(items, ['Christmas', 'World']);
+            items[1].position = { gridX: 0, gridY: -31 };
+            const headerOnly = JSON.parse(await (await captureExport(() => gppState.exportTemplatesAsJson([items[1]]))).text());
+            delete headerOnly.images[0].lastPaintLayer;
+            delete headerOnly.images[0].position;
+            await gppState.deleteTemplate(items[1]);
+            const [fromHeader] = await gppState.ingestJsonFile(new Blob([JSON.stringify(headerOnly)]));
+            if (fromHeader.position?.gridX !== 0 || fromHeader.position?.gridY !== -31) throw new Error('older backup lost PNG coordinates');
+            await gppState.deleteTemplate(items[0]);
+            const oldSingle = JSON.parse(await single.text());
+            delete oldSingle.lastPaintLayer;
+            await checkLayers(await gppState.ingestJsonFile(new Blob([JSON.stringify(oldSingle)])), ['World']);
+        } finally {
+            for (const item of gppState.templates.filter(t => t.name.startsWith('json-layer-'))) {
+                await gppState.deleteTemplate(item);
+            }
+            await gppState.focusTemplate(originalFocus);
+        }
+        return 'single and bulk backups restore layers and coordinates, including mixed layers and legacy JSON';
+    });`);
     // ---- item c ----
     L.push('  await step("c", async function() {');
     L.push('    var beforeCount = gppState.templates.length;');

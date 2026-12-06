@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.21.0';
+    const VERSION = '2.21.1';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1608,6 +1608,13 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.21.1',
+            date: '2026-12-05',
+            items: [
+                { type: 'fixed', extensions: ['Ghost++'], text: 'Fixed export issue where project layers were not saved properly' },
+            ]
+        },
         {
             version: '2.21.0',
             date: '2026-12-05',
