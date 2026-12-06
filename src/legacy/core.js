@@ -1615,7 +1615,7 @@
                 { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Organize templates into folders in Manage Templates. Drag a template into a folder or select several and choose Move selected. JSON backups keep your folders together.' },
                 { type: 'changed', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Templates and folders now use the same corner checkbox for bulk actions.' },
                 { type: 'added', extensions: ['Paint Menu Controls'], text: 'See how much charge you have on World and Christmas at the same time. Both layer buttons and the Paint button stay within reach when you collapse the palette.' },
-                { type: 'note', extensions: ['Misc'], text: 'Shift Lock stays on when you switch windows, and Start in Shift Lock works after a refresh. This is a temporary workaround for a GeoPixels bug.', issueUrl: 'https://github.com/AntCDev/GeoPixelsFront/issues/1' },
+                { type: 'note', extensions: ['Misc'], text: 'A temporary workaround keeps Shift Lock on when you switch windows. It runs only on versions of GeoPixels confirmed to have the bug. Start in Shift Lock uses the site’s own padlock.', issueUrl: 'https://github.com/AntCDev/GeoPixelsFront/issues/1' },
                 { type: 'fixed', extensions: ['Bulk Purchase Colors'], text: 'Buy All now previews and buys colors in the order you see in your queue. With Most used selected, it buys the colors your template uses most first.' },
             ]
         },
