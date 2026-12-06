@@ -11,6 +11,8 @@
                     else if (document.readyState === 'interactive') window.addEventListener('load', retry, { once: true });
                     return;
                 }
+                // Temporary workaround for https://github.com/AntCDev/GeoPixelsFront/issues/1.
+                // Once the site's fix is deployed, use its native lock for the startup preference.
                 // The site shares shiftDown between a held key and the lock button.
                 // Only the button changes the player's choice to keep drawing.
                 let buttonLock = !!document.querySelector('#shiftLockBtn.bg-blue-200, #shiftLockBtn_Bottom.bg-blue-200');

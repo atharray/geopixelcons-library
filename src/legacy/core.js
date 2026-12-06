@@ -1615,7 +1615,7 @@
                 { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Organize templates into folders in Manage Templates. Drag a template into a folder or select several and choose Move selected. JSON backups keep your folders together.' },
                 { type: 'changed', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Templates and folders now use the same corner checkbox for bulk actions.' },
                 { type: 'added', extensions: ['Paint Menu Controls'], text: 'See how much charge you have on World and Christmas at the same time. Both layer buttons and the Paint button stay within reach when you collapse the palette.' },
-                { type: 'fixed', extensions: ['Misc'], text: 'Shift Lock stays on when you switch windows and come back. If you turn on Start in Shift Lock, you can also drag to paint right after refreshing.' },
+                { type: 'note', extensions: ['Misc'], text: 'Shift Lock stays on when you switch windows, and Start in Shift Lock works after a refresh. This is a temporary workaround for a GeoPixels bug.', issueUrl: 'https://github.com/AntCDev/GeoPixelsFront/issues/1' },
                 { type: 'fixed', extensions: ['Bulk Purchase Colors'], text: 'Buy All now previews and buys colors in the order you see in your queue. With Most used selected, it buys the colors your template uses most first.' },
             ]
         },
@@ -1903,6 +1903,15 @@
                 const text = document.createElement('span');
                 text.style.cssText = `font-size:0.8rem;color:${dark ? '#bac2de' : '#334155'};line-height:1.4;`;
                 text.textContent = item.text;
+                if (item.issueUrl) {
+                    const issue = document.createElement('a');
+                    issue.href = item.issueUrl;
+                    issue.target = '_blank';
+                    issue.rel = 'noopener noreferrer';
+                    issue.textContent = 'View bug report ↗';
+                    issue.style.cssText = `text-decoration:underline;color:${dark ? '#89b4fa' : '#1d4ed8'};`;
+                    text.append(' ', issue);
+                }
                 row.appendChild(badge);
                 // Extension tags start with the December 5 release.
                 if (release.date >= '2026-12-05') {
