@@ -345,53 +345,6 @@
         return colors.map(c => c.hex);
     }
 
-    /** Returns a Map of hex → pixel count from the ghost template palette DOM. */
-    function getGhostPixelCounts() {
-        const templateStats = getGhostColorStatsFromTemplate();
-        if (templateStats) {
-            const counts = new Map();
-            templateStats.forEach((stat, hex) => counts.set(hex, stat.total));
-            return counts;
-        }
-        const swatches = document.querySelectorAll('#ghostColorPalette button[data-color-rgba], #ghostColorPalette button[title]');
-        const counts = new Map();
-
-        swatches.forEach(btn => {
-            let hex = null;
-            let count = 0;
-
-            const rgba = btn.dataset.colorRgba;
-            if (rgba) {
-                const m = rgba.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-                if (m) {
-                    hex = '#' +
-                        parseInt(m[1]).toString(16).toUpperCase().padStart(2, '0') +
-                        parseInt(m[2]).toString(16).toUpperCase().padStart(2, '0') +
-                        parseInt(m[3]).toString(16).toUpperCase().padStart(2, '0');
-                }
-            }
-
-            if (!hex && btn.title) {
-                const candidate = btn.title.split(/[\r\n]+/)[0].trim().toUpperCase();
-                if (/^#[0-9A-F]{6}$/.test(candidate)) hex = candidate;
-            }
-
-            if (btn.title) {
-                const lines = btn.title.split(/[\r\n]+/);
-                for (let i = 1; i < lines.length; i++) {
-                    const cm = lines[i].match(/(\d+)\s*pixel/i);
-                    if (cm) { count = parseInt(cm[1], 10); break; }
-                }
-            }
-
-            if (hex && /^#[0-9A-F]{6}$/.test(hex)) {
-                counts.set(hex, count);
-            }
-        });
-
-        return counts;
-    }
-
     /** Returns hex → ghost-template progress stats parsed from the rendered ghost palette. */
     function getGhostColorStats() {
         const templateStats = getGhostColorStatsFromTemplate();
@@ -653,15 +606,15 @@
         const ownedCount  = colors.length - toBuyCount;
 
         // Grab ghost template pixel counts if a template is loaded
-        const ghostCounts = getGhostPixelCounts();
-        const hasGhost = ghostCounts.size > 0;
+        const ghostStats = getGhostColorStats();
+        const hasGhost = ghostStats.size > 0;
 
         // --- Populate list (original order, owned shown in-place) ---
         const list = document.getElementById('gp-bulk-list');
         list.innerHTML = '';
         colors.forEach(hex => {
-            const gpc = hasGhost ? (ghostCounts.get(hex) ?? 0) : undefined;
-            list.appendChild(buildColorRow(hex, ownedSet.has(hex) ? 'owned' : 'pending', hasGhost ? gpc : undefined));
+            const count = hasGhost ? (ghostStats.get(hex)?.total ?? 0) : undefined;
+            list.appendChild(buildColorRow(hex, ownedSet.has(hex) ? 'owned' : 'pending', count));
         });
 
         // --- Header / subtitle ---
@@ -964,6 +917,7 @@
         // Buy All button state
         if (buyAllBtn) {
             const n = unowned.length;
+            buyAllBtn.onclick = () => openBulkModal([...unowned, ...owned]);
             buyAllBtn.textContent = `🛒 Buy All (${n})`;
             buyAllBtn.disabled       = n === 0;
             buyAllBtn.style.opacity  = n === 0 ? '0.5' : '1';
@@ -1229,12 +1183,6 @@
                 }
             }, { passive: false });
         }
-
-        document.getElementById('gp-bulk-buy-all-btn').addEventListener('click', () => {
-            const { valid } = parseColorInput(textarea.value);
-            if (valid.length === 0) return;
-            openBulkModal(valid);
-        });
 
         // "Add Ghost Template Colors" button — fetches colors from the active ghost image palette
         const ghostFetchBtn = document.createElement('button');

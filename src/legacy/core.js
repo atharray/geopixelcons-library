@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.21.1';
+    const VERSION = '2.21.2';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1608,6 +1608,13 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.21.2',
+            date: '2026-12-06',
+            items: [
+                { type: 'fixed', extensions: ['Bulk Purchase Colors'], text: 'Buy All now previews and buys colors in the order you see in your queue. With Most used selected, it buys the colors your template uses most first.' },
+            ]
+        },
         {
             version: '2.21.1',
             date: '2026-12-05',
