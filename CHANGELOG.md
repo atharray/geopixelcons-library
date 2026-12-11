@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.22.0](https://github.com/atharray/geopixelcons-library/compare/v2.21.1...v2.22.0) (2026-12-11)
+
+
+### Features
+
+* add project folders and keep bulk purchases in queue order ([#109](https://github.com/atharray/geopixelcons-library/issues/109)) ([158bec0](https://github.com/atharray/geopixelcons-library/commit/158bec07a719a750f9e812136117ac225ad15f7e))
+
 ## [2.21.1](https://github.com/atharray/geopixelcons-library/compare/v2.21.0...v2.21.1) (2026-12-06)
 
 
