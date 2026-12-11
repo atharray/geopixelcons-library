@@ -231,6 +231,7 @@
             gppDbGetAll(GPP_STATE_STORE),
         ]);
         const stateById = new Map(states.map(s => [s.id, s]));
+        gppDirectory = stateById.get(GPP_DIRECTORY_ID) || gppEmptyDirectory();
         const templates = cores.map(core => {
             const state = stateById.get(core.id) || {};
             const core2 = gppCreateCore();
@@ -357,6 +358,7 @@
                 });
             }
             if (record.id !== oldLegacyId) {
+                await gppRestoreTemplateFolder(template.id, undefined, oldId);
                 await Promise.all([
                     gppLegacyDeleteImage(oldLegacyId),
                     gppDbDelete(GPP_STATE_STORE, oldId),
@@ -408,6 +410,7 @@
             deletions.push(gppDbDelete(GPP_TEMPLATE_STORE, template.id));
         }
         await Promise.all(deletions);
+        await gppEditDirectory(directory => directory.parents.delete(template.id));
         gppTemplates = gppTemplates.filter(t => t.id !== template.id);
         gppNormalizeTemplateOrder();
         if (gppFocusedTemplateId === template.id) {
@@ -806,6 +809,7 @@
         }
         gppApplyImportedPlacement(template, entry, supersedes);
         await gppPersistTemplateState(template);
+        await gppRestoreTemplateFolder(template.id, entry?.folderPath, supersedes?.id);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);
         gppSettings.focusedTemplateId = template.id;
@@ -834,6 +838,15 @@
         const parsed = JSON.parse(text);
 
         if (parsed && Array.isArray(parsed.images)) {
+            const paths = parsed.folderPaths ?? [];
+            if (!Array.isArray(paths)) throw new Error('Invalid folder list in this backup.');
+            const folderPaths = paths.map(gppCheckedPath);
+            for (const entry of parsed.images) {
+                if (entry?.folderPath !== undefined) gppCheckedPath(entry.folderPath);
+            }
+            if (folderPaths.length) await gppEditDirectory(directory => {
+                for (const path of folderPaths) gppRestoreFolderPath(directory, path);
+            });
             const created = [];
             const skipped = [];
             for (const entry of parsed.images) {
@@ -853,7 +866,9 @@
                 }
                 created.push(createdTemplate);
             }
-            if (!created.length) throw new Error('That export did not contain any recognisable images.');
+            if (!created.length && !(parsed.images.length === 0 && folderPaths.some(path => path.length))) {
+                throw new Error('That export did not contain any recognisable images.');
+            }
             return created;
         }
 
@@ -861,6 +876,7 @@
             throw new Error('That JSON file is not a Ghost++ template export or a GeoPixelcons++ ghost history export.');
         }
         const name = parsed.name || 'Imported template';
+        if (parsed.folderPath !== undefined) gppCheckedPath(parsed.folderPath);
         const template = {
             id: gppMakeTemplateId(),
             name,
@@ -922,6 +938,7 @@
         }
         gppApplyImportedPlacement(template, parsed, supersedes);
         await gppPersistTemplateState(template);
+        await gppRestoreTemplateFolder(template.id, parsed.folderPath, supersedes?.id);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);
         gppSettings.focusedTemplateId = template.id;
@@ -933,6 +950,7 @@
     async function gppExportTemplateAsJson(template) {
         const payload = {
             kind: 'ghost-plus-plus-template',
+            folderPath: gppExportFolderPath(template),
             name: template.name,
             width: template.width,
             height: template.height,
@@ -1026,8 +1044,10 @@
     // `onProgress(fraction, label)` is optional (same shape as
     // gppIngestImageFile's own callback) — the Manage Templates modal uses
     // it to drive a real progress bar instead of a blank wait.
-    async function gppExportTemplatesAsJson(templates, filename, onProgress) {
+    async function gppExportTemplatesAsJson(templates, filename, onProgress, folders = []) {
         const core = gppCreateCore();
+        const directory = gppDirectory;
+        const folderPaths = folders.map(folder => gppFolderChain(folder.id, directory).map(f => f.name));
         const images = new Array(templates.length);
         let completed = 0;
         for (let start = 0; start < templates.length; start += GPP_EXPORT_BATCH_SIZE) {
@@ -1038,6 +1058,7 @@
                 images[start + i] = {
                     id: start + i + 1,
                     name: template.name || 'Untitled template',
+                    folderPath: gppExportFolderPath(template, directory),
                     date: Date.now(),
                     hash,
                     templateId: hash,
@@ -1054,6 +1075,7 @@
         const payload = {
             version: '1.0',
             exportDate: new Date().toISOString(),
+            folderPaths,
             images,
         };
         const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });

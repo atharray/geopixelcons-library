@@ -327,7 +327,7 @@
                                 const created = await gppState.ingestJsonFile(file, (fraction, label) => {
                                     setIngestStatus((label || 'Importing') + ' — ' + file.name + ' (' + Math.round(fraction * 100) + '%)');
                                 });
-                                setIngestStatus('Imported ' + created.length + (created.length === 1 ? ' template' : ' templates') + ' from ' + file.name + '.');
+                                setIngestStatus(created.length ? 'Imported ' + created.length + (created.length === 1 ? ' template' : ' templates') + ' from ' + file.name + '.' : 'Imported folders from ' + file.name + '.');
                                 continue;
                             } else if (gppState.acceptedImageTypes.includes(file.type)) {
                                 await gppState.ingestImageFile(file, (fraction, label) => {

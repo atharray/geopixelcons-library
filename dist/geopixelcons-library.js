@@ -14,7 +14,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 (function () {
     'use strict';
 
-    const VERSION = '2.21.1';
+    const VERSION = '2.22.0';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -24,7 +24,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         { key: 'bulkPurchaseColors', name: 'Bulk Purchase Colors', icon: '🛒', desc: 'Advanced color purchasing with queue management.', features: ['Bulk color purchase with preview modal', 'Queue management in profile panel', 'Duplicate detection & insufficient-pixels handling', 'Purchase progress tracking'] },
         { key: 'ghostPlusPlus', name: 'Ghost++', icon: '👻', desc: 'A scalable, multi-template ghost/overlay manager that replaces the native ghost image tool.', features: ['Indexed-core rendering that scales to large, high-colour templates', 'Draggable, resizable, fully collapsible manager with a two-column layout', 'Thumbnail template library with hover preview, edit/teleport, and bulk export/delete', 'Sort/filter/search palette with hover-to-copy hex readout', 'Segmented completion progress bar with per-colour breakdown, unaffected by which colours are toggled on/off', 'One-click full-opacity template Preview toggle'] },
         { key: 'guildOverhaul', name: 'Guild Overhaul', icon: '⚔️', desc: 'Comprehensive guild interface improvements.', features: ['Enhanced member management UI', 'Bank/treasury system', 'Color limit tracking', 'Role hierarchy display', 'Guild-specific moderation tools'] },
-        { key: 'hidePaintMenu', name: 'Paint Menu Controls', icon: '🫣', desc: 'Adds a collapse/expand toggle for the bottom controls panel.', features: ['Collapse & expand the bottom paint controls', 'Reposition controls (left/center/right)', 'Optional toolbar scale changes controls and height without changing paint-panel width', 'Smooth CSS animations'] },
+        { key: 'hidePaintMenu', name: 'Paint Menu Controls', icon: '🫣', desc: 'Adds a collapse/expand toggle for the bottom controls panel.', features: ['Collapse & expand the bottom paint controls', 'See the charge on each paint layer button', 'Reposition controls (left/center/right)', 'Optional toolbar scale changes controls and height without changing paint-panel width', 'Smooth CSS animations'] },
         { key: 'paintBrushSwap', name: 'Paint Brush Overhaul', icon: '🖌️', desc: 'Rapid paintbrush tool switching with keyboard shortcuts.', features: ['Configurable keyboard shortcuts for brush swap', 'Brush preset profiles for different painting patterns', 'Quick-switch between brush types'] },
         { key: 'regionScreenshot', name: 'Region Screenshot', icon: '📸', desc: 'Capture region-level screenshots with coordinate overlays.', features: ['Region image capture with coordinate overlay', 'Alpha channel support', 'Save as PNG directly'] },
         { key: 'regionsHighscore', name: 'Regions Highscore', icon: '🏆', desc: 'Displays regional pixel/color contribution rankings.', features: ['Sort rankings by player or guild', 'Filter by pixel count, color, or region', 'Historical contribution statistics'] },
@@ -1621,6 +1621,17 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // ============================================================
     const CHANGELOG = [
         {
+            version: '2.22.0',
+            date: '2026-12-06',
+            items: [
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Organize templates into folders in Manage Templates. Drag a template into a folder or select several and choose Move selected. JSON backups keep your folders together.' },
+                { type: 'changed', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Templates and folders now use the same corner checkbox for bulk actions.' },
+                { type: 'added', extensions: ['Paint Menu Controls'], text: 'See how much charge you have on World and Christmas at the same time. Both layer buttons and the Paint button stay within reach when you collapse the palette.' },
+                { type: 'note', extensions: ['Misc'], text: 'A temporary workaround keeps Shift Lock on when you switch windows. It runs only on versions of GeoPixels confirmed to have the bug. Start in Shift Lock uses the site’s own padlock.', issueUrl: 'https://github.com/AntCDev/GeoPixelsFront/issues/1' },
+                { type: 'fixed', extensions: ['Bulk Purchase Colors'], text: 'Buy All now previews and buys colors in the order you see in your queue. With Most used selected, it buys the colors your template uses most first.' },
+            ]
+        },
+        {
             version: '2.21.1',
             date: '2026-12-05',
             items: [
@@ -1904,6 +1915,15 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 const text = document.createElement('span');
                 text.style.cssText = `font-size:0.8rem;color:${dark ? '#bac2de' : '#334155'};line-height:1.4;`;
                 text.textContent = item.text;
+                if (item.issueUrl) {
+                    const issue = document.createElement('a');
+                    issue.href = item.issueUrl;
+                    issue.target = '_blank';
+                    issue.rel = 'noopener noreferrer';
+                    issue.textContent = 'View bug report ↗';
+                    issue.style.cssText = `text-decoration:underline;color:${dark ? '#89b4fa' : '#1d4ed8'};`;
+                    text.append(' ', issue);
+                }
                 row.appendChild(badge);
                 // Extension tags start with the December 5 release.
                 if (release.date >= '2026-12-05') {
@@ -3797,6 +3817,159 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     }
 
 
+    // A separate record keeps folder moves independent of pixel data, paint-layer
+    // writes and template reordering. Existing installations need no DB upgrade.
+    const GPP_DIRECTORY_ID = 'library-folders-v1';
+    function gppEmptyDirectory() {
+        return { id: GPP_DIRECTORY_ID, folders: new Map(), parents: new Map() };
+    }
+    let gppDirectory = gppEmptyDirectory();
+
+    function gppEditDirectory(edit) {
+        return new Promise((resolve, reject) => {
+            const tx = gppDatabase.transaction(GPP_STATE_STORE, 'readwrite');
+            const store = tx.objectStore(GPP_STATE_STORE);
+            const read = store.get(GPP_DIRECTORY_ID);
+            let directory, result, error;
+            read.onsuccess = () => {
+                directory = read.result || gppEmptyDirectory();
+                try {
+                    result = edit(directory);
+                    if (directory.folders.size) store.put(directory);
+                    else store.delete(GPP_DIRECTORY_ID);
+                } catch (err) {
+                    error = err;
+                    tx.abort();
+                }
+            };
+            tx.onabort = () => reject(error || tx.error);
+            tx.oncomplete = () => { gppDirectory = directory; resolve(result); };
+        });
+    }
+
+    function gppFolderChain(id, directory = gppDirectory) {
+        const chain = [];
+        for (let folder = directory.folders.get(id); folder; folder = directory.folders.get(folder.parentId)) {
+            chain.push(folder);
+        }
+        return chain.reverse();
+    }
+
+    function gppFolderName(name) {
+        if (typeof name !== 'string' || !name.trim() || name.trim().length > 200) {
+            throw new Error('Use a folder name between 1 and 200 characters.');
+        }
+        return name.trim();
+    }
+
+    function gppCheckFolderDestination(directory, id) {
+        if (id !== null && !directory.folders.has(id)) throw new Error('This folder no longer exists.');
+    }
+
+    function gppCheckFolderName(directory, name, parentId, exceptId) {
+        for (const folder of directory.folders.values()) {
+            if (folder.parentId === parentId && folder.name === name && folder.id !== exceptId) {
+                throw new Error('A folder with that name already exists here.');
+            }
+        }
+    }
+
+    function gppAddFolder(directory, name, parentId) {
+        const id = 'folder_' + (crypto.randomUUID?.() || gppMakeTemplateId());
+        directory.folders.set(id, { id, name, parentId });
+        return id;
+    }
+
+    function gppCreateFolder(name, parentId) {
+        return gppEditDirectory(directory => {
+            const trimmed = gppFolderName(name);
+            gppCheckFolderDestination(directory, parentId);
+            gppCheckFolderName(directory, trimmed, parentId);
+            return gppAddFolder(directory, trimmed, parentId);
+        });
+    }
+
+    function gppRenameFolder(id, name) {
+        return gppEditDirectory(directory => {
+            const folder = directory.folders.get(id);
+            if (!folder) throw new Error('This folder no longer exists.');
+            const trimmed = gppFolderName(name);
+            gppCheckFolderName(directory, trimmed, folder.parentId, id);
+            folder.name = trimmed;
+        });
+    }
+
+    function gppMoveItems(ids, targetId) {
+        return gppEditDirectory(directory => {
+            gppCheckFolderDestination(directory, targetId);
+            const targets = gppFolderChain(targetId, directory);
+            if (targets.some(folder => ids.has(folder.id))) throw new Error('Choose a folder outside the selection.');
+            const templateIds = new Set(gppTemplates.map(t => t.id));
+            for (const id of ids) {
+                const folder = directory.folders.get(id);
+                if (folder) {
+                    if (gppFolderChain(folder.parentId, directory).some(f => ids.has(f.id))) continue;
+                    gppCheckFolderName(directory, folder.name, targetId, id);
+                    folder.parentId = targetId;
+                } else if (templateIds.has(id)) {
+                    if (gppFolderChain(directory.parents.get(id), directory).some(f => ids.has(f.id))) continue;
+                    if (targetId === null) directory.parents.delete(id);
+                    else directory.parents.set(id, targetId);
+                } else {
+                    throw new Error('A selected item no longer exists.');
+                }
+            }
+        });
+    }
+
+    function gppFolderSelection(ids) {
+        const folders = [...gppDirectory.folders.values()].filter(folder =>
+            gppFolderChain(folder.id).some(parent => ids.has(parent.id)));
+        const folderIds = new Set(folders.map(folder => folder.id));
+        const templates = gppTemplates.filter(t => ids.has(t.id) || folderIds.has(gppDirectory.parents.get(t.id)));
+        return { folders, templates };
+    }
+
+    function gppCheckedPath(path) {
+        if (!Array.isArray(path)) throw new Error('Invalid folder path in this backup.');
+        return path.map(gppFolderName);
+    }
+
+    function gppRemoveEmptyFolders(ids) {
+        return gppEditDirectory(directory => {
+            if ([...directory.parents.values()].some(id => ids.has(id)) ||
+                [...directory.folders.values()].some(f => ids.has(f.parentId) && !ids.has(f.id))) {
+                throw new Error('The folder contents changed. Review the selection and try again.');
+            }
+            for (const id of ids) directory.folders.delete(id);
+        });
+    }
+
+    function gppRestoreFolderPath(directory, path) {
+        let parentId = null;
+        for (const name of path) {
+            const found = [...directory.folders.values()].find(f => f.parentId === parentId && f.name === name);
+            parentId = found ? found.id : gppAddFolder(directory, name, parentId);
+        }
+        return parentId;
+    }
+
+    function gppExportFolderPath(template, directory = gppDirectory) {
+        return gppFolderChain(directory.parents.get(template.id), directory).map(f => f.name);
+    }
+
+    async function gppRestoreTemplateFolder(id, path, oldId) {
+        if (path === undefined && (!oldId || oldId === id)) return;
+        await gppEditDirectory(directory => {
+            let parentId = directory.parents.get(oldId || id);
+            if (path !== undefined) parentId = gppRestoreFolderPath(directory, gppCheckedPath(path));
+            if (oldId && oldId !== id) directory.parents.delete(oldId);
+            if (parentId) directory.parents.set(id, parentId);
+            else directory.parents.delete(id);
+        });
+    }
+
+
     // ── Ghost++ runtime core ──────────────────────────────────────────
     // Settings, IndexedDB persistence, template state, and the ingestion
     // pipeline (file/drag/paste -> Worker -> indexed template -> stored
@@ -4030,6 +4203,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             gppDbGetAll(GPP_STATE_STORE),
         ]);
         const stateById = new Map(states.map(s => [s.id, s]));
+        gppDirectory = stateById.get(GPP_DIRECTORY_ID) || gppEmptyDirectory();
         const templates = cores.map(core => {
             const state = stateById.get(core.id) || {};
             const core2 = gppCreateCore();
@@ -4156,6 +4330,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 });
             }
             if (record.id !== oldLegacyId) {
+                await gppRestoreTemplateFolder(template.id, undefined, oldId);
                 await Promise.all([
                     gppLegacyDeleteImage(oldLegacyId),
                     gppDbDelete(GPP_STATE_STORE, oldId),
@@ -4207,6 +4382,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             deletions.push(gppDbDelete(GPP_TEMPLATE_STORE, template.id));
         }
         await Promise.all(deletions);
+        await gppEditDirectory(directory => directory.parents.delete(template.id));
         gppTemplates = gppTemplates.filter(t => t.id !== template.id);
         gppNormalizeTemplateOrder();
         if (gppFocusedTemplateId === template.id) {
@@ -4605,6 +4781,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         }
         gppApplyImportedPlacement(template, entry, supersedes);
         await gppPersistTemplateState(template);
+        await gppRestoreTemplateFolder(template.id, entry?.folderPath, supersedes?.id);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);
         gppSettings.focusedTemplateId = template.id;
@@ -4633,6 +4810,15 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const parsed = JSON.parse(text);
 
         if (parsed && Array.isArray(parsed.images)) {
+            const paths = parsed.folderPaths ?? [];
+            if (!Array.isArray(paths)) throw new Error('Invalid folder list in this backup.');
+            const folderPaths = paths.map(gppCheckedPath);
+            for (const entry of parsed.images) {
+                if (entry?.folderPath !== undefined) gppCheckedPath(entry.folderPath);
+            }
+            if (folderPaths.length) await gppEditDirectory(directory => {
+                for (const path of folderPaths) gppRestoreFolderPath(directory, path);
+            });
             const created = [];
             const skipped = [];
             for (const entry of parsed.images) {
@@ -4652,7 +4838,9 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 }
                 created.push(createdTemplate);
             }
-            if (!created.length) throw new Error('That export did not contain any recognisable images.');
+            if (!created.length && !(parsed.images.length === 0 && folderPaths.some(path => path.length))) {
+                throw new Error('That export did not contain any recognisable images.');
+            }
             return created;
         }
 
@@ -4660,6 +4848,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             throw new Error('That JSON file is not a Ghost++ template export or a GeoPixelcons++ ghost history export.');
         }
         const name = parsed.name || 'Imported template';
+        if (parsed.folderPath !== undefined) gppCheckedPath(parsed.folderPath);
         const template = {
             id: gppMakeTemplateId(),
             name,
@@ -4721,6 +4910,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         }
         gppApplyImportedPlacement(template, parsed, supersedes);
         await gppPersistTemplateState(template);
+        await gppRestoreTemplateFolder(template.id, parsed.folderPath, supersedes?.id);
         gppFocusedTemplateId = template.id;
         gppRestorePaintLayer(template);
         gppSettings.focusedTemplateId = template.id;
@@ -4732,6 +4922,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     async function gppExportTemplateAsJson(template) {
         const payload = {
             kind: 'ghost-plus-plus-template',
+            folderPath: gppExportFolderPath(template),
             name: template.name,
             width: template.width,
             height: template.height,
@@ -4825,8 +5016,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // `onProgress(fraction, label)` is optional (same shape as
     // gppIngestImageFile's own callback) — the Manage Templates modal uses
     // it to drive a real progress bar instead of a blank wait.
-    async function gppExportTemplatesAsJson(templates, filename, onProgress) {
+    async function gppExportTemplatesAsJson(templates, filename, onProgress, folders = []) {
         const core = gppCreateCore();
+        const directory = gppDirectory;
+        const folderPaths = folders.map(folder => gppFolderChain(folder.id, directory).map(f => f.name));
         const images = new Array(templates.length);
         let completed = 0;
         for (let start = 0; start < templates.length; start += GPP_EXPORT_BATCH_SIZE) {
@@ -4837,6 +5030,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 images[start + i] = {
                     id: start + i + 1,
                     name: template.name || 'Untitled template',
+                    folderPath: gppExportFolderPath(template, directory),
                     date: Date.now(),
                     hash,
                     templateId: hash,
@@ -4853,6 +5047,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const payload = {
             version: '1.0',
             exportDate: new Date().toISOString(),
+            folderPaths,
             images,
         };
         const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
@@ -13469,10 +13664,16 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             .gpp-lib-manage-title { font-weight: 600; font-size: 14px; }
             .gpp-lib-manage-close { border: none; background: transparent; color: inherit; cursor: pointer; font-size: 15px; }
             .gpp-lib-manage-toolbar {
-                display: flex; align-items: center; gap: 8px; padding: 6px 0;
+                display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0;
                 border-top: 1px solid ${t2('#e5e7eb', '#313244')}; border-bottom: 1px solid ${t2('#e5e7eb', '#313244')};
             }
             .gpp-lib-manage-toolbar-spacer { flex: 1; }
+            .gpp-lib-folder-path { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+            .gpp-lib-folder-path[hidden] { display: none; }
+            .gpp-lib-folder-path button, .gpp-lib-folder-move { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+            .gpp-lib-folder-open { border: 0; background: transparent; color: inherit; cursor: pointer; }
+            .gpp-lib-manage-grid-thumb-wrap .gpp-lib-folder-open { width: 100%; height: 100%; font-size: 36px; }
+            .gpp-lib-folder-over { outline: 2px solid ${t2('#2563eb', '#89b4fa')}; outline-offset: -2px; }
             .gpp-lib-manage-selectall { display: flex; align-items: center; gap: 6px; font-size: 12px; }
             .gpp-lib-manage-export-progress { display: flex; flex-direction: column; gap: 4px; padding: 2px 0 4px; }
             .gpp-lib-manage-export-progress-label {
@@ -13593,7 +13794,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             .gpp-lib-manage-grid-sel { top: 3px; left: 3px; }
             .gpp-lib-manage-grid-vis { top: 3px; right: 3px; }
             .gpp-lib-manage-grid-goto { bottom: 3px; left: 3px; }
-            .gpp-lib-manage-grid-sel-active { background: ${t2('#d97706', '#f9a825')}; color: ${t2('#ffffff', '#1e1e2e')}; opacity: 1; }
         `;
     }
 
@@ -13813,7 +14013,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // name lives in (current-template panel or a Manage Templates row) —
     // called even when the edit is cancelled, since the caller still needs
     // its normal (non-input) name element restored.
-    function gppLibraryStartRename(nameEl, template, onDone) {
+    function gppLibraryStartRename(nameEl, template, onDone, save = gppLibraryRenameTemplate) {
         if (nameEl.querySelector('input')) return; // already editing
         const original = template.name || 'Untitled template';
         nameEl.textContent = '';
@@ -13839,7 +14039,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             input.removeEventListener('blur', onBlur);
             input.removeEventListener('keydown', onKeydown);
             if (commit) {
-                gppLibraryRenameTemplate(template, input.value).then(onDone);
+                save(template, input.value).catch(err => window.alert(err.message)).finally(onDone);
             } else {
                 onDone();
             }
@@ -14229,8 +14429,28 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         label.prepend(badge);
     }
 
+    function gppManageCheckbox(item, ctx, card, grid) {
+        const check = document.createElement('input');
+        check.type = 'checkbox';
+        check.checked = ctx.selectedIds.has(item.id);
+        check.title = 'Select for bulk actions';
+        check.setAttribute('aria-label', 'Select ' + (item.name || 'Untitled template'));
+        if (grid) {
+            check.className = 'gpp-lib-manage-grid-sel';
+            card.classList.toggle('gpp-lib-manage-grid-card-selected', check.checked);
+        }
+        check.addEventListener('click', event => event.stopPropagation());
+        check.addEventListener('change', () => {
+            if (check.checked) ctx.selectedIds.add(item.id); else ctx.selectedIds.delete(item.id);
+            if (grid) card.classList.toggle('gpp-lib-manage-grid-card-selected', check.checked);
+            ctx.syncBulkButtons();
+        });
+        return check;
+    }
+
     function gppLibraryBuildManageRow(template, ctx) {
         const row = document.createElement('div');
+        row.dataset.itemId = template.id;
         row.className = 'gpp-lib-row';
         row.draggable = true;
 
@@ -14268,17 +14488,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const handle = document.createElement('span');
         handle.className = 'gpp-lib-row-handle';
         handle.textContent = '⠿';
-        handle.title = 'Drag to reorder';
+        handle.title = 'Drag to reorder or move into a folder';
         row.appendChild(handle);
 
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.checked = ctx.selectedIds.has(template.id);
-        checkbox.addEventListener('change', () => {
-            if (checkbox.checked) ctx.selectedIds.add(template.id); else ctx.selectedIds.delete(template.id);
-            ctx.syncBulkButtons();
-        });
-        row.appendChild(checkbox);
+        row.appendChild(gppManageCheckbox(template, ctx, row, false));
 
         const rowThumb = document.createElement('canvas');
         rowThumb.className = 'gpp-lib-row-thumb';
@@ -14306,19 +14519,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const nameEl = document.createElement('div');
         nameEl.className = 'gpp-lib-row-name gpp-lib-editable-name';
         nameEl.textContent = template.name || 'Untitled template';
-        nameEl.title = 'Click to rename';
-        nameEl.addEventListener('click', event => {
-            event.stopPropagation();
-            // Dragging a row while editing its name would fight text
-            // selection/typing inside the input (draggable ancestors hijack
-            // pointer gestures) — suspend it for the duration of the edit.
-            row.draggable = false;
-            gppLibraryStartRename(nameEl, template, () => {
-                row.draggable = true;
-                ctx.renderList();
-                ctx.onChange();
-            });
-        });
+        gppManageEditableName(nameEl, row, template, ctx);
         const dimsEl = document.createElement('div');
         dimsEl.className = 'gpp-lib-row-dims';
         dimsEl.textContent = template.width + '×' + template.height + (template.position ? '' : ' · unplaced');
@@ -14378,11 +14579,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // capability rather than just presentation.
     function gppLibraryBuildManageGridCard(template, ctx) {
         const card = document.createElement('div');
+        card.dataset.itemId = template.id;
         const focused = template.id === gppState.focusedTemplateId;
-        const selected = ctx.selectedIds.has(template.id);
         card.className = 'gpp-lib-manage-grid-card'
-            + (focused ? ' gpp-lib-manage-grid-card-focused' : '')
-            + (selected ? ' gpp-lib-manage-grid-card-selected' : '');
+            + (focused ? ' gpp-lib-manage-grid-card-focused' : '');
         card.title = template.name || 'Untitled template';
         card.draggable = true;
 
@@ -14434,22 +14634,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         // fit the square box without distorting non-square templates.
         thumbWrap.appendChild(gppLibraryRenderFullCanvas(template));
 
-        const selBtn = document.createElement('button');
-        selBtn.type = 'button';
-        selBtn.className = 'gpp-lib-manage-grid-sel' + (selected ? ' gpp-lib-manage-grid-sel-active' : '');
-        selBtn.textContent = selected ? '☑' : '☐';
-        selBtn.title = 'Select for bulk actions';
-        selBtn.addEventListener('click', event => {
-            event.stopPropagation();
-            const nowSelected = !ctx.selectedIds.has(template.id);
-            if (nowSelected) ctx.selectedIds.add(template.id); else ctx.selectedIds.delete(template.id);
-            selBtn.textContent = nowSelected ? '☑' : '☐';
-            selBtn.classList.toggle('gpp-lib-manage-grid-sel-active', nowSelected);
-            card.classList.toggle('gpp-lib-manage-grid-card-selected', nowSelected);
-            ctx.listEl.classList.toggle('gpp-lib-manage-list-grid-selmode', ctx.selectedIds.size > 0);
-            ctx.syncBulkButtons();
-        });
-        thumbWrap.appendChild(selBtn);
+        thumbWrap.appendChild(gppManageCheckbox(template, ctx, card, true));
 
         const visBtn = document.createElement('button');
         visBtn.type = 'button';
@@ -14501,6 +14686,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         nameEl.className = 'gpp-lib-manage-grid-name';
         nameEl.textContent = template.name || 'Untitled template';
         gppAddLastLayerBadge(nameEl, template);
+        gppManageEditableName(nameEl, card, template, ctx);
         card.appendChild(nameEl);
 
         // Click anywhere on the card (outside the corner buttons, which
@@ -14529,6 +14715,72 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // drift out of sync with each other. Shared by the Manage Templates row
     // button, the compact library card button, and the bulk show/hide-
     // selected actions.
+    function gppManageEditableName(label, card, item, ctx, save) {
+        label.classList.add('gpp-lib-editable-name');
+        label.title = 'Click to rename';
+        label.addEventListener('click', event => {
+            event.stopPropagation();
+            card.draggable = false;
+            gppLibraryStartRename(label, item, () => {
+                card.draggable = true;
+                ctx.renderList();
+                ctx.onChange();
+            }, save);
+        });
+    }
+
+    function gppFolderDropTarget(element, targetId, ctx) {
+        element.addEventListener('dragover', event => {
+            if (!ctx.dragState.id || ctx.dragState.id === targetId) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            element.classList.add('gpp-lib-folder-over');
+        });
+        element.addEventListener('dragleave', () => element.classList.remove('gpp-lib-folder-over'));
+        element.addEventListener('drop', event => {
+            element.classList.remove('gpp-lib-folder-over');
+            const source = ctx.dragState.id;
+            if (!source || source === targetId) return;
+            event.preventDefault();
+            ctx.dragState.id = null;
+            ctx.move(ctx.selectedIds.has(source) ? new Set(ctx.selectedIds) : new Set([source]), targetId);
+        });
+    }
+
+    function gppBuildManageFolder(folder, ctx, grid) {
+        const card = document.createElement('div');
+        card.className = grid ? 'gpp-lib-manage-grid-card' : 'gpp-lib-row';
+        card.dataset.itemId = folder.id;
+        card.draggable = true;
+        card.addEventListener('dragstart', event => {
+            ctx.dragState.id = folder.id;
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', folder.id);
+        });
+        card.addEventListener('dragend', () => { ctx.dragState.id = null; });
+        gppFolderDropTarget(card, folder.id, ctx);
+        const face = grid ? document.createElement('div') : card;
+        if (grid) {
+            face.className = 'gpp-lib-manage-grid-thumb-wrap';
+            card.appendChild(face);
+        }
+        face.appendChild(gppManageCheckbox(folder, ctx, card, grid));
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'gpp-lib-folder-open';
+        open.textContent = '📁';
+        open.title = 'Open ' + folder.name;
+        open.setAttribute('aria-label', open.title);
+        open.onclick = () => ctx.navigate(folder.id);
+        face.appendChild(open);
+        const name = document.createElement('div');
+        name.className = grid ? 'gpp-lib-manage-grid-name' : 'gpp-lib-row-name';
+        name.textContent = folder.name;
+        gppManageEditableName(name, card, folder, ctx, (item, value) => gppRenameFolder(item.id, value));
+        card.appendChild(name);
+        return card;
+    }
+
     async function gppLibraryToggleVisibility(template) {
         template.opacity = template.opacity > 0 ? 0 : 1;
         await gppState.persistTemplateState(template);
@@ -14544,10 +14796,16 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 
     function gppOpenManageTemplatesModal(onChange) {
         if (document.getElementById(GPP_LIB_MANAGE_ID)) return; // already open
+        if (!gppState.runtimeReady) {
+            gppInitRuntime().then(() => gppOpenManageTemplatesModal(onChange)).catch(err => window.alert(err.message));
+            return;
+        }
         gppLibraryInjectStyle();
 
         const selectedIds = new Set();
         const dragState = { id: null };
+        let currentFolder = null;
+        let exporting = false;
 
         const overlay = document.createElement('div');
         overlay.id = GPP_LIB_MANAGE_ID;
@@ -14587,11 +14845,28 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         closeBtn.textContent = '✕';
         closeBtn.setAttribute('aria-label', 'Close');
 
+        const addFolder = document.createElement('button');
+        addFolder.type = 'button';
+        addFolder.className = 'gpp-lib-btn';
+        addFolder.title = 'New folder';
+        addFolder.setAttribute('aria-label', addFolder.title);
+        addFolder.textContent = '📁＋';
+        addFolder.onclick = async () => {
+            const name = window.prompt('New folder name');
+            if (!name?.trim()) return;
+            try { await gppCreateFolder(name, currentFolder); renderList(); }
+            catch (err) { window.alert(err.message); }
+        };
+        headerRight.appendChild(addFolder);
         headerRight.appendChild(viewToggle);
         headerRight.appendChild(closeBtn);
         header.appendChild(title);
         header.appendChild(headerRight);
         panel.appendChild(header);
+        const pathBar = document.createElement('nav');
+        pathBar.className = 'gpp-lib-folder-path';
+        pathBar.setAttribute('aria-label', 'Folder location');
+        panel.appendChild(pathBar);
 
         const toolbar = document.createElement('div');
         toolbar.className = 'gpp-lib-manage-toolbar';
@@ -14623,6 +14898,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         deleteBtn.textContent = 'Delete selected';
         toolbar.appendChild(selectAllWrap);
         toolbar.appendChild(spacer);
+        const moveSelect = document.createElement('select');
+        moveSelect.className = 'gpp-lib-btn gpp-lib-folder-move';
+        moveSelect.setAttribute('aria-label', 'Move selected to folder');
+        toolbar.appendChild(moveSelect);
         toolbar.appendChild(showBtn);
         toolbar.appendChild(hideBtn);
         toolbar.appendChild(exportBtn);
@@ -14662,17 +14941,70 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         panel.appendChild(listEl);
 
         function syncBulkButtons() {
-            const templates = gppState.templates;
+            const visible = visibleItems();
             const any = selectedIds.size > 0;
-            showBtn.disabled = !any;
-            hideBtn.disabled = !any;
-            exportBtn.disabled = !any;
+            const hasTemplates = any && gppFolderSelection(selectedIds).templates.length > 0;
+            showBtn.disabled = !hasTemplates;
+            hideBtn.disabled = !hasTemplates;
+            exportBtn.disabled = !any || exporting;
             deleteBtn.disabled = !any;
-            selectAllCheckbox.checked = templates.length > 0 && selectedIds.size === templates.length;
-            selectAllCheckbox.indeterminate = selectedIds.size > 0 && selectedIds.size < templates.length;
+            moveSelect.disabled = !any;
+            for (const option of Array.from(moveSelect.options).slice(1)) {
+                option.disabled = gppFolderChain(option.value).some(folder => selectedIds.has(folder.id));
+            }
+            const checked = visible.filter(item => selectedIds.has(item.id)).length;
+            selectAllCheckbox.checked = !!visible.length && checked === visible.length;
+            selectAllCheckbox.indeterminate = checked > 0 && checked < visible.length;
+            listEl.classList.toggle('gpp-lib-manage-list-grid-selmode', any && gppManageViewMode === 'grid');
         }
 
-        const rowCtx = { selectedIds, dragState, renderList, onChange, syncBulkButtons, listEl };
+        function visibleItems() {
+            return [...gppDirectory.folders.values()].filter(f => f.parentId === currentFolder)
+                .concat(gppState.templates.filter(t => (gppDirectory.parents.get(t.id) || null) === currentFolder));
+        }
+        function navigate(id) {
+            currentFolder = id;
+            selectedIds.clear();
+            renderList();
+        }
+        async function move(ids, target) {
+            try {
+                await gppMoveItems(ids, target);
+                selectedIds.clear();
+            } catch (err) { window.alert(err.message); }
+            renderList();
+        }
+        moveSelect.onchange = () => {
+            const target = moveSelect.value || null;
+            moveSelect.selectedIndex = 0;
+            void move(new Set(selectedIds), target);
+        };
+        const rowCtx = { selectedIds, dragState, renderList, onChange, syncBulkButtons, listEl, navigate, move };
+
+        function renderFolderNavigation() {
+            pathBar.replaceChildren();
+            const root = { id: null, name: 'All projects' };
+            for (const folder of [root, ...gppFolderChain(currentFolder)]) {
+                if (pathBar.childElementCount) pathBar.append(' › ');
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'gpp-lib-btn';
+                button.textContent = folder.name;
+                if (currentFolder === folder.id) button.setAttribute('aria-current', 'location');
+                button.onclick = () => navigate(folder.id);
+                gppFolderDropTarget(button, folder.id, rowCtx);
+                pathBar.appendChild(button);
+            }
+            pathBar.hidden = currentFolder === null;
+            const placeholder = new Option('Move selected…', '');
+            placeholder.disabled = true;
+            moveSelect.replaceChildren(placeholder, new Option('All projects', ''));
+            for (const folder of gppDirectory.folders.values()) {
+                const path = gppFolderChain(folder.id).map(f => f.name).join(' › ');
+                moveSelect.add(new Option(path, folder.id));
+            }
+            moveSelect.selectedIndex = 0;
+        }
 
         function syncViewToggle() {
             gridViewBtn.classList.toggle('gpp-lib-manage-view-btn-active', gppManageViewMode === 'grid');
@@ -14695,35 +15027,39 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         function renderList() {
             // Selections for templates that no longer exist (e.g. deleted
             // from elsewhere while this modal was open) are dropped here.
-            const templates = gppState.templates;
-            const liveIds = new Set(templates.map(t => t.id));
+            if (!gppDirectory.folders.has(currentFolder)) currentFolder = null;
+            renderFolderNavigation();
+            const items = visibleItems();
+            const liveIds = new Set(items.map(t => t.id));
             selectedIds.forEach(id => { if (!liveIds.has(id)) selectedIds.delete(id); });
 
             const isGrid = gppManageViewMode === 'grid';
             listEl.classList.toggle('gpp-lib-manage-list-grid', isGrid);
             listEl.classList.toggle('gpp-lib-manage-list-grid-selmode', isGrid && selectedIds.size > 0);
             listEl.innerHTML = '';
-            if (!templates.length) {
+            if (!items.length) {
                 const empty = document.createElement('div');
                 empty.className = 'gpp-lib-manage-empty';
-                empty.textContent = 'No templates yet.';
+                empty.textContent = currentFolder ? 'This folder is empty.' : 'No templates yet.';
                 listEl.appendChild(empty);
-            } else if (isGrid) {
-                templates.forEach(template => listEl.appendChild(gppLibraryBuildManageGridCard(template, rowCtx)));
             } else {
-                templates.forEach(template => listEl.appendChild(gppLibraryBuildManageRow(template, rowCtx)));
+                for (const item of items) {
+                    const node = gppDirectory.folders.has(item.id) ? gppBuildManageFolder(item, rowCtx, isGrid)
+                        : isGrid ? gppLibraryBuildManageGridCard(item, rowCtx) : gppLibraryBuildManageRow(item, rowCtx);
+                    listEl.appendChild(node);
+                }
             }
             syncBulkButtons();
         }
 
         selectAllCheckbox.addEventListener('change', () => {
             selectedIds.clear();
-            if (selectAllCheckbox.checked) gppState.templates.forEach(t => selectedIds.add(t.id));
+            if (selectAllCheckbox.checked) visibleItems().forEach(t => selectedIds.add(t.id));
             renderList();
         });
 
         showBtn.addEventListener('click', () => {
-            const chosen = gppState.templates.filter(t => selectedIds.has(t.id));
+            const chosen = gppFolderSelection(selectedIds).templates;
             if (!chosen.length) return;
             (async () => {
                 for (const template of chosen) {
@@ -14738,7 +15074,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         });
 
         hideBtn.addEventListener('click', () => {
-            const chosen = gppState.templates.filter(t => selectedIds.has(t.id));
+            const chosen = gppFolderSelection(selectedIds).templates;
             if (!chosen.length) return;
             (async () => {
                 for (const template of chosen) {
@@ -14754,20 +15090,22 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 
         exportBtn.addEventListener('click', () => {
             (async () => {
-                const chosen = gppState.templates.filter(t => selectedIds.has(t.id));
-                if (!chosen.length) return;
+                const { templates: chosen, folders } = gppFolderSelection(selectedIds);
+                if (exporting || (!chosen.length && !folders.length)) return;
                 // One combined file, not one download per template — same
                 // {version, exportDate, images:[...]} shape the JSON import
                 // path already accepts.
+                exporting = true;
                 exportBtn.disabled = true;
                 setExportProgress(true, 0, 'Exporting 0 / ' + chosen.length + '…');
                 try {
                     await gppState.exportTemplatesAsJson(chosen, undefined, (fraction, label) => {
                         setExportProgress(true, fraction, label + ' (' + Math.round(fraction * chosen.length) + ' / ' + chosen.length + ')');
-                    });
+                    }, folders);
                 } catch (err) {
                     console.error('[GeoPixelcons++] Ghost++ bulk export failed:', err);
                 } finally {
+                    exporting = false;
                     setExportProgress(false);
                     syncBulkButtons(); // restores exportBtn.disabled from the current selection
                 }
@@ -14775,17 +15113,19 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         });
 
         deleteBtn.addEventListener('click', () => {
-            const chosen = gppState.templates.filter(t => selectedIds.has(t.id));
-            if (!chosen.length) return;
-            const label = chosen.length === 1 ? ('"' + (chosen[0].name || 'this template') + '"') : (chosen.length + ' templates');
+            const { templates: chosen, folders } = gppFolderSelection(selectedIds);
+            if (!chosen.length && !folders.length) return;
+            const label = folders.length ? folders.length + ' folder(s) and ' + chosen.length + ' template(s)'
+                : chosen.length === 1 ? ('"' + chosen[0].name + '"') : (chosen.length + ' templates');
             if (!confirm('Delete ' + label + '? This cannot be undone.')) return;
             (async () => {
-                for (const template of chosen) {
-                    try { await gppState.deleteTemplate(template); } catch (err) {
-                        console.error('[GeoPixelcons++] Ghost++ delete failed:', err);
-                    }
+                try {
+                    for (const template of chosen) await gppState.deleteTemplate(template);
+                    if (folders.length) await gppRemoveEmptyFolders(new Set(folders.map(f => f.id)));
+                    selectedIds.clear();
+                } catch (err) {
+                    window.alert('Could not finish deleting the selection. ' + err.message);
                 }
-                selectedIds.clear();
                 renderList();
                 onChange();
             })();
@@ -15540,7 +15880,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                                 const created = await gppState.ingestJsonFile(file, (fraction, label) => {
                                     setIngestStatus((label || 'Importing') + ' — ' + file.name + ' (' + Math.round(fraction * 100) + '%)');
                                 });
-                                setIngestStatus('Imported ' + created.length + (created.length === 1 ? ' template' : ' templates') + ' from ' + file.name + '.');
+                                setIngestStatus(created.length ? 'Imported ' + created.length + (created.length === 1 ? ' template' : ' templates') + ' from ' + file.name + '.' : 'Imported folders from ' + file.name + '.');
                                 continue;
                             } else if (gppState.acceptedImageTypes.includes(file.type)) {
                                 await gppState.ingestImageFile(file, (fraction, label) => {
@@ -16729,7 +17069,45 @@ window.changeColor=function(color){
         try {
             (function _init_hidePaintMenu() {
 
+    function showLayerCharges(bottomControls, energyDisplay) {
+        const lists = bottomControls.querySelectorAll('#paintLayerOptions, #paintLayerOptionsMobile');
+        if (!lists.length) return;
+        const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+
+        function refreshCharges() {
+            if (!page.getPaintableEvents || !page.computeEnergyState || !page.getEventEnergyEntry) return;
+            const world = gppEvalPageExpr('userData');
+            const layers = [{ id: 0, name: 'World' }, ...page.getPaintableEvents()];
+            const charges = layers.map(({ id }) => {
+                const pool = id === 0 ? world : page.getEventEnergyEntry(id);
+                if (!Number.isFinite(pool?.energy) || !Number.isFinite(pool.maxEnergy)) return null;
+                const { current } = page.computeEnergyState(pool);
+                return Number.isFinite(current) ? current + '/' + pool.maxEnergy : null;
+            });
+            for (const list of lists) {
+                // GeoPixels builds both lists in this order and replaces the buttons on a switch.
+                // Keep textContent as the original layer name for Ghost++ template restoration.
+                Array.from(list.children).forEach((button, i) => {
+                    const name = button.textContent;
+                    if (button.getAttribute('role') !== 'radio' || name !== layers[i]?.name) return;
+                    const charge = charges[i];
+                    const suffix = '(' + (charge ?? '—') + ')';
+                    if (button.dataset.gpcLayerCharge === suffix) return;
+                    button.dataset.gpcLayerCharge = suffix;
+                    button.setAttribute('aria-label', name + (charge ? ' ' + suffix : ' (charge unavailable)'));
+                });
+            }
+        }
+
+        const observer = new MutationObserver(refreshCharges);
+        // The native clock repaints this counter after recharge, spending, and server sync.
+        observer.observe(energyDisplay, { childList: true, characterData: true, subtree: true });
+        for (const list of lists) observer.observe(list, { childList: true });
+        refreshCharges();
+    }
+
     const runPaintMenuInit = (bottomControls, energyDisplay) => {
+        showLayerCharges(bottomControls, energyDisplay);
         // --- 1. CONFIGURATION & STATE ---
         let isCollapsed = false;
         let isTop = false; // whether panel is docked to top
@@ -17175,6 +17553,29 @@ window.changeColor=function(color){
                     #gpc-pmc-scale-tab { pointer-events: auto; margin-left: 2px; }
                     #gpc-paint-menu-toolbar.gpc-pmc-scale-popover-open { z-index: 1200 !important; }
                     #gpc-pmc-scale-popover[hidden] { display: none; }
+                    :is(#paintLayerOptions, #paintLayerOptionsMobile) { flex-wrap: wrap; }
+                    :is(#paintLayerOptions, #paintLayerOptionsMobile) [data-gpc-layer-charge] {
+                        max-width: none; font-variant-numeric: tabular-nums;
+                    }
+                    [data-gpc-layer-charge]::after { content: ' ' attr(data-gpc-layer-charge); }
+                    #mobilePanel :has(> #paintLayerOptionsMobile:not(.hidden) [data-gpc-layer-charge]) {
+                        flex-wrap: wrap; height: auto;
+                    }
+                    #paintLayerOptionsMobile:not(.hidden):has([data-gpc-layer-charge]) {
+                        order: 1; flex: 0 0 100%; justify-content: flex-start;
+                    }
+                    /* Leave the layer and Paint rows on screen at either dock while the palette is folded. */
+                    #bottomControls.gpc-pmc-collapsed:has([role="radio"][data-gpc-layer-charge]:nth-child(2)) {
+                        --gpc-pmc-fold-y: 0px;
+                    }
+                    #bottomControls.gpc-pmc-collapsed .gpc-pmc-scale-content:has([data-gpc-layer-charge]:nth-child(2))
+                        > :not(#gpc-paint-menu-toolbar, #paintLayerBar, :has(#commitBtn, #commitBtnMobile, #paintLayerOptionsMobile)) {
+                        display: none !important;
+                    }
+                    #bottomControls.gpc-pmc-collapsed .gpc-pmc-scale-content:has([data-gpc-layer-charge]:nth-child(2))
+                        > #gpc-native-top-bar.gpc-hidden { display: flex !important; }
+                    #bottomControls.gpc-pmc-collapsed #mobilePanel:has(#paintLayerOptionsMobile [data-gpc-layer-charge]:nth-child(2))
+                        #mobileColorsToggle { display: none; }
                 `;
             };
             const ensureContent = () => {
@@ -17527,9 +17928,9 @@ window.changeColor=function(color){
                 if (compactBrush2) { compactBrush2.style.borderRadius = '8px 8px 0 0'; compactBrush2.style.borderBottom = 'none'; compactBrush2.style.borderTop = ''; }
             }
 
-            const yTransform = isCollapsed
-                ? (isTop ? `translateY(calc(-100% + ${COLLAPSE_OFFSET}px))` : `translateY(calc(100% - ${COLLAPSE_OFFSET}px))`)
-                : 'translateY(0)';
+            bottomControls.classList.toggle('gpc-pmc-collapsed', isCollapsed);
+            const foldY = isTop ? `calc(-100% + ${COLLAPSE_OFFSET}px)` : `calc(100% - ${COLLAPSE_OFFSET}px)`;
+            const yTransform = isCollapsed ? `translateY(var(--gpc-pmc-fold-y, ${foldY}))` : 'translateY(0)';
 
             bottomControls.style.left = '50%';
             bottomControls.style.right = 'auto';
@@ -20461,47 +20862,88 @@ patch();
         }
     }
 
-
     // ============================================================
     //  SETTING: Start in Shift Lock [startShiftLock]
     // ============================================================
-    if (_settings.startShiftLock) {
-        try {
-            // GeoPixels keeps shiftDown in the page's lexical scope. Its
-            // keybind handlers can reset it without calling toggleShiftDown.
-            function installShiftLock() {
-                if (typeof shiftDown === 'undefined' || typeof window.toggleShiftDown !== 'function') return;
-                let buttonLock = false;
-                const toggle = window.toggleShiftDown;
-                window.toggleShiftDown = function (...args) {
-                    const result = toggle.apply(this, args);
-                    buttonLock = shiftDown;
-                    return result;
-                };
-                if (!shiftDown) window.toggleShiftDown();
-                const clearReleasedLock = () => {
-                    if (!shiftDown) buttonLock = false;
-                };
-                window.addEventListener('keyup', clearReleasedLock);
-                window.addEventListener('blur', clearReleasedLock);
-                document.addEventListener('visibilitychange', clearReleasedLock);
+    async function gpcInstallShiftLock(startLocked, affectedInputs) {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => gpcInstallShiftLock(startLocked, affectedInputs), { once: true });
+            return;
+        }
 
-                const find = window.FindRandomArt;
-                if (typeof find !== 'function') return;
-                window.FindRandomArt = function (...args) {
-                    if (!buttonLock || !shiftDown) return find.apply(this, args);
-                    // The native function chooses its destination synchronously.
-                    // Leave the button and pending requests alone while it runs.
-                    shiftDown = false;
-                    try {
-                        return find.apply(this, args);
-                    } finally {
-                        shiftDown = true;
-                    }
-                };
-            }
+        const lockButton = () => document.getElementById('shiftLockBtn') || document.getElementById('shiftLockBtn_Bottom');
+        const lockState = button => {
+            const pressed = button?.getAttribute('aria-pressed');
+            if (pressed === 'true' || pressed === 'false') return pressed === 'true';
+            if (button?.title === 'Release Shift Lock') return true;
+            if (button?.title === 'Enable Shift Lock') return false;
+            return undefined;
+        };
+        // The preference is independent of the workaround. Use the site's own
+        // control once, and leave an already locked or unrecognized control alone.
+        const button = lockButton();
+        if (startLocked && lockState(button) === false) button.click();
+
+        // GeoPixelsFront#1. On a fixed client, shiftDown could legitimately be
+        // false while the padlock is on. Recognize the affected input code in
+        // memory, including the drawing handler inside initMap, before reading
+        // that flag. Never dispatch a blur or toggle the lock to probe the site.
+        const names = ['toggleShiftDown', 'resetKeyboardState', 'handleKeyUp', 'handleVisibilityChange', 'setupShortcutListeners', 'initMap', 'FindRandomArt'];
+        const handlers = names.map(name => window[name]);
+        const inputsUnchanged = () => names.every((name, i) => window[name] === handlers[i]);
+        if (handlers.some(fn => typeof fn !== 'function') || !window.crypto?.subtle) return;
+        const source = handlers.map(fn => Function.prototype.toString.call(fn)).join('\n').replace(/\r\n?/g, '\n');
+        let digest;
+        try {
+            digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
+        } catch { return; }
+        const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+        if (!affectedInputs.includes(fingerprint) || !inputsUnchanged()) return;
+        if (typeof shiftDown !== 'boolean') return;
+
+        const tracking = new AbortController();
+        const options = { signal: tracking.signal };
+        const find = window.FindRandomArt;
+        function stillAffected() {
+            if (inputsUnchanged() && !tracking.signal.aborted) return true;
+            tracking.abort();
+            if (window.FindRandomArt === findWithLock) window.FindRandomArt = find;
+            return false;
+        }
+        const restoreIfLost = () => {
+            if (stillAffected() && !shiftDown && lockState(lockButton()) === true) shiftDown = true;
+        };
+        window.addEventListener('focus', restoreIfLost, options);
+        window.addEventListener('keyup', restoreIfLost, options);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) restoreIfLost(); }, options);
+        // The site also resets shortcuts after loading account preferences. If
+        // that happens while focused, repair before the first drawing gesture.
+        window.addEventListener('pointerdown', restoreIfLost, { ...options, capture: true });
+        restoreIfLost();
+
+        function findWithLock(...args) {
+            if (!stillAffected() || !shiftDown || lockState(lockButton()) !== true) return find.apply(this, args);
+            // The affected client chooses its destination synchronously.
+            shiftDown = false;
+            try { return find.apply(this, args); } finally { shiftDown = true; }
+        }
+        if (startLocked) {
+            window.FindRandomArt = findWithLock;
+            handlers[names.indexOf('FindRandomArt')] = findWithLock;
+        }
+    }
+
+    {
+        try {
+            // SHA-256 of the native functions above, in order with LF line
+            // endings. Only add a fingerprint after reproducing the bug.
+            const affectedInputs = [
+                '04fadb886433793af4750b1eff4886da0c7b0f1e7dfac0ca0010f4a15017b9e0', // GeoPixelsFront 45ed339
+                '56d27439540efbbcdfa2a2777573c16239dae5737e0282a9305e1ba304ba0d96', // GeoPixelsFront 2546007
+                '00f7116f1351cf98d27e939430412ebe8a5ab375543971229d7a65e6fbb6dfd6', // geopixels.net index.js?c=14, keybinds.js?c=2
+            ];
             const script = document.createElement('script');
-            script.textContent = '(' + installShiftLock.toString() + ')();';
+            script.textContent = '(' + gpcInstallShiftLock.toString() + ')(' + !!_settings.startShiftLock + ',' + JSON.stringify(affectedInputs) + ');';
             (document.head || document.documentElement).appendChild(script);
             script.remove();
             _featureStatus.startShiftLock = 'ok';
@@ -30960,53 +31402,6 @@ patch();
         return colors.map(c => c.hex);
     }
 
-    /** Returns a Map of hex → pixel count from the ghost template palette DOM. */
-    function getGhostPixelCounts() {
-        const templateStats = getGhostColorStatsFromTemplate();
-        if (templateStats) {
-            const counts = new Map();
-            templateStats.forEach((stat, hex) => counts.set(hex, stat.total));
-            return counts;
-        }
-        const swatches = document.querySelectorAll('#ghostColorPalette button[data-color-rgba], #ghostColorPalette button[title]');
-        const counts = new Map();
-
-        swatches.forEach(btn => {
-            let hex = null;
-            let count = 0;
-
-            const rgba = btn.dataset.colorRgba;
-            if (rgba) {
-                const m = rgba.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-                if (m) {
-                    hex = '#' +
-                        parseInt(m[1]).toString(16).toUpperCase().padStart(2, '0') +
-                        parseInt(m[2]).toString(16).toUpperCase().padStart(2, '0') +
-                        parseInt(m[3]).toString(16).toUpperCase().padStart(2, '0');
-                }
-            }
-
-            if (!hex && btn.title) {
-                const candidate = btn.title.split(/[\r\n]+/)[0].trim().toUpperCase();
-                if (/^#[0-9A-F]{6}$/.test(candidate)) hex = candidate;
-            }
-
-            if (btn.title) {
-                const lines = btn.title.split(/[\r\n]+/);
-                for (let i = 1; i < lines.length; i++) {
-                    const cm = lines[i].match(/(\d+)\s*pixel/i);
-                    if (cm) { count = parseInt(cm[1], 10); break; }
-                }
-            }
-
-            if (hex && /^#[0-9A-F]{6}$/.test(hex)) {
-                counts.set(hex, count);
-            }
-        });
-
-        return counts;
-    }
-
     /** Returns hex → ghost-template progress stats parsed from the rendered ghost palette. */
     function getGhostColorStats() {
         const templateStats = getGhostColorStatsFromTemplate();
@@ -31268,15 +31663,15 @@ patch();
         const ownedCount  = colors.length - toBuyCount;
 
         // Grab ghost template pixel counts if a template is loaded
-        const ghostCounts = getGhostPixelCounts();
-        const hasGhost = ghostCounts.size > 0;
+        const ghostStats = getGhostColorStats();
+        const hasGhost = ghostStats.size > 0;
 
         // --- Populate list (original order, owned shown in-place) ---
         const list = document.getElementById('gp-bulk-list');
         list.innerHTML = '';
         colors.forEach(hex => {
-            const gpc = hasGhost ? (ghostCounts.get(hex) ?? 0) : undefined;
-            list.appendChild(buildColorRow(hex, ownedSet.has(hex) ? 'owned' : 'pending', hasGhost ? gpc : undefined));
+            const count = hasGhost ? (ghostStats.get(hex)?.total ?? 0) : undefined;
+            list.appendChild(buildColorRow(hex, ownedSet.has(hex) ? 'owned' : 'pending', count));
         });
 
         // --- Header / subtitle ---
@@ -31579,6 +31974,7 @@ patch();
         // Buy All button state
         if (buyAllBtn) {
             const n = unowned.length;
+            buyAllBtn.onclick = () => openBulkModal([...unowned, ...owned]);
             buyAllBtn.textContent = `🛒 Buy All (${n})`;
             buyAllBtn.disabled       = n === 0;
             buyAllBtn.style.opacity  = n === 0 ? '0.5' : '1';
@@ -31844,12 +32240,6 @@ patch();
                 }
             }, { passive: false });
         }
-
-        document.getElementById('gp-bulk-buy-all-btn').addEventListener('click', () => {
-            const { valid } = parseColorInput(textarea.value);
-            if (valid.length === 0) return;
-            openBulkModal(valid);
-        });
 
         // "Add Ghost Template Colors" button — fetches colors from the active ghost image palette
         const ghostFetchBtn = document.createElement('button');

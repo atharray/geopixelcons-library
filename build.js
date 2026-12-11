@@ -12,6 +12,7 @@ const LEGACY_SOURCE_ORDER = [
     'src/legacy/features/ghost-plus-plus/gpp-core.js',
     'src/legacy/features/ghost-plus-plus/gpp-bridge.js',
     'src/legacy/features/ghost-plus-plus/gpp-legacy-bridge.js',
+    'src/legacy/features/ghost-plus-plus/gpp-folders.js',
     'src/legacy/features/ghost-plus-plus/gpp-runtime.js',
     'src/legacy/features/ghost-plus-plus/gpp-ui-shell.js',
     'src/legacy/features/ghost-plus-plus/gpp-renderer.js',

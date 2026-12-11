@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.21.1';
+    const VERSION = '2.22.0';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -12,7 +12,7 @@
         { key: 'bulkPurchaseColors', name: 'Bulk Purchase Colors', icon: '🛒', desc: 'Advanced color purchasing with queue management.', features: ['Bulk color purchase with preview modal', 'Queue management in profile panel', 'Duplicate detection & insufficient-pixels handling', 'Purchase progress tracking'] },
         { key: 'ghostPlusPlus', name: 'Ghost++', icon: '👻', desc: 'A scalable, multi-template ghost/overlay manager that replaces the native ghost image tool.', features: ['Indexed-core rendering that scales to large, high-colour templates', 'Draggable, resizable, fully collapsible manager with a two-column layout', 'Thumbnail template library with hover preview, edit/teleport, and bulk export/delete', 'Sort/filter/search palette with hover-to-copy hex readout', 'Segmented completion progress bar with per-colour breakdown, unaffected by which colours are toggled on/off', 'One-click full-opacity template Preview toggle'] },
         { key: 'guildOverhaul', name: 'Guild Overhaul', icon: '⚔️', desc: 'Comprehensive guild interface improvements.', features: ['Enhanced member management UI', 'Bank/treasury system', 'Color limit tracking', 'Role hierarchy display', 'Guild-specific moderation tools'] },
-        { key: 'hidePaintMenu', name: 'Paint Menu Controls', icon: '🫣', desc: 'Adds a collapse/expand toggle for the bottom controls panel.', features: ['Collapse & expand the bottom paint controls', 'Reposition controls (left/center/right)', 'Optional toolbar scale changes controls and height without changing paint-panel width', 'Smooth CSS animations'] },
+        { key: 'hidePaintMenu', name: 'Paint Menu Controls', icon: '🫣', desc: 'Adds a collapse/expand toggle for the bottom controls panel.', features: ['Collapse & expand the bottom paint controls', 'See the charge on each paint layer button', 'Reposition controls (left/center/right)', 'Optional toolbar scale changes controls and height without changing paint-panel width', 'Smooth CSS animations'] },
         { key: 'paintBrushSwap', name: 'Paint Brush Overhaul', icon: '🖌️', desc: 'Rapid paintbrush tool switching with keyboard shortcuts.', features: ['Configurable keyboard shortcuts for brush swap', 'Brush preset profiles for different painting patterns', 'Quick-switch between brush types'] },
         { key: 'regionScreenshot', name: 'Region Screenshot', icon: '📸', desc: 'Capture region-level screenshots with coordinate overlays.', features: ['Region image capture with coordinate overlay', 'Alpha channel support', 'Save as PNG directly'] },
         { key: 'regionsHighscore', name: 'Regions Highscore', icon: '🏆', desc: 'Displays regional pixel/color contribution rankings.', features: ['Sort rankings by player or guild', 'Filter by pixel count, color, or region', 'Historical contribution statistics'] },
@@ -1609,6 +1609,17 @@
     // ============================================================
     const CHANGELOG = [
         {
+            version: '2.22.0',
+            date: '2026-12-06',
+            items: [
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Organize templates into folders in Manage Templates. Drag a template into a folder or select several and choose Move selected. JSON backups keep your folders together.' },
+                { type: 'changed', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Templates and folders now use the same corner checkbox for bulk actions.' },
+                { type: 'added', extensions: ['Paint Menu Controls'], text: 'See how much charge you have on World and Christmas at the same time. Both layer buttons and the Paint button stay within reach when you collapse the palette.' },
+                { type: 'note', extensions: ['Misc'], text: 'A temporary workaround keeps Shift Lock on when you switch windows. It runs only on versions of GeoPixels confirmed to have the bug. Start in Shift Lock uses the site’s own padlock.', issueUrl: 'https://github.com/AntCDev/GeoPixelsFront/issues/1' },
+                { type: 'fixed', extensions: ['Bulk Purchase Colors'], text: 'Buy All now previews and buys colors in the order you see in your queue. With Most used selected, it buys the colors your template uses most first.' },
+            ]
+        },
+        {
             version: '2.21.1',
             date: '2026-12-05',
             items: [
@@ -1892,6 +1903,15 @@
                 const text = document.createElement('span');
                 text.style.cssText = `font-size:0.8rem;color:${dark ? '#bac2de' : '#334155'};line-height:1.4;`;
                 text.textContent = item.text;
+                if (item.issueUrl) {
+                    const issue = document.createElement('a');
+                    issue.href = item.issueUrl;
+                    issue.target = '_blank';
+                    issue.rel = 'noopener noreferrer';
+                    issue.textContent = 'View bug report ↗';
+                    issue.style.cssText = `text-decoration:underline;color:${dark ? '#89b4fa' : '#1d4ed8'};`;
+                    text.append(' ', issue);
+                }
                 row.appendChild(badge);
                 // Extension tags start with the December 5 release.
                 if (release.date >= '2026-12-05') {

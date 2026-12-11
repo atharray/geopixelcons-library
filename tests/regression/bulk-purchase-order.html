@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bulk Purchase preview order regression</title>
+<div><div class="p-4"><span id="freeColorNotice"></span></div></div>
+<div id="ghostColorPalette">
+    <button title="#AB3E47&#10;0 / 196"></button>
+    <button title="#E6665C&#10;3,350 / 3,356"></button>
+    <button title="#F2D6AF&#10;1,984 pixels"></button>
+    <button title="#D05851&#10;1,984 pixels"></button>
+</div>
+<pre id="result">Pending</pre>
+<script>
+    const _settings = { bulkPurchaseColors: true };
+    const _featureStatus = {};
+    const tokenUser = 'fixture', userID = 1;
+    const Colors = ['#D05851'];
+    const requests = [];
+    window.fetch = async (url, options) => {
+        if (url !== '/MakePurchase') throw new Error('Unexpected request: ' + url);
+        requests.push('#' + JSON.parse(options.body).amount.toString(16).toUpperCase().padStart(6, '0'));
+        return { status: 200 };
+    };
+</script>
+<script src="../../src/legacy/features/bulk-purchase-colors.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', async () => {
+        const el = id => document.getElementById(id);
+        const rows = (selector, key) => Array.from(document.querySelectorAll(selector), row => row.dataset[key]);
+        const expect = (actual, expected, label) => {
+            if (actual.join() !== expected.join()) throw new Error(label + ': got ' + actual + ', expected ' + expected);
+        };
+        const preview = () => rows('#gp-bulk-list [data-gp-color]', 'gpColor');
+        try {
+            const textarea = el('gp-bulk-textarea');
+            textarea.value = '#D05851 #AB3E47 #F2D6AF #E6665C';
+            textarea.dispatchEvent(new Event('input'));
+            const sort = el('gp-bulk-sort-select');
+            for (const option of sort.options) {
+                sort.value = option.value;
+                sort.dispatchEvent(new Event('change'));
+                const queue = rows('#gp-bulk-queue-list [data-gp-queue-color]', 'gpQueueColor');
+                if (sort.value === 'default') expect(queue, ['#E6665C', '#F2D6AF', '#AB3E47', '#D05851'], 'most used');
+                el('gp-bulk-buy-all-btn').click();
+                expect(preview(), queue, sort.value);
+                const count = el('gp-bulk-list').querySelector('[data-gp-color="#E6665C"] .gp-row-ghost').textContent;
+                if (count !== '3356 px') throw new Error('Incorrect template count: ' + count);
+                el('gp-bulk-cancel').click();
+            }
+            sort.value = 'mostRemaining';
+            sort.dispatchEvent(new Event('change'));
+            el('gp-bulk-buy-all-btn').click();
+            const order = preview();
+            expect(order, ['#F2D6AF', '#AB3E47', '#E6665C', '#D05851'], 'most remaining');
+            el('gp-bulk-confirm').click();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(requests, order.slice(0, -1), 'purchase sequence');
+            expect(preview(), order, 'result order');
+            if (el('gp-bulk-title').textContent !== 'Purchase Complete') throw new Error('Purchase did not complete');
+            el('gp-bulk-cancel').click();
+            el('ghostColorPalette').replaceChildren();
+            textarea.value = '#F2D6AF #AB3E47 #F2D6AF';
+            textarea.dispatchEvent(new Event('input'));
+            el('gp-bulk-buy-all-btn').click();
+            expect(preview(), ['#F2D6AF', '#AB3E47'], 'input order without a template');
+            el('result').textContent = 'PASS';
+        } catch (error) {
+            el('result').textContent = 'FAIL: ' + error.message;
+        }
+    });
+</script>
