@@ -1,66 +1,165 @@
     // A 20px gapless grid like PixelconTools. Keep only visible rows in
     // the DOM, including when a photo uses the entire 16-bit palette.
-    function gppEditorPalette(get, core, template, draft, choose) {
-        const view = get('.ge-swatches'), strip = get('.ge-strip'), label = get('.ge-count');
-        const colors = Array.from(template.palette);
-        const known = new Set(colors);
-        function include(rgb) {
-            if (rgb === null || known.has(rgb)) return;
-            colors.push(rgb);
-            known.add(rgb);
+    // Sorting, the hex search and the hover tooltip follow Ghost++'s own
+    // palette (gpp-palette.js) so both palettes behave the same way.
+    const GPP_EDITOR_SORTS = [
+        { value: 'default', text: 'Sort: Most used (default)' },
+        { value: 'leastUsed', text: 'Sort: Least used' },
+        { value: 'byColor', text: 'Sort: Color' },
+        { value: 'byColorRev', text: 'Sort: Color reversed' },
+    ];
+    function gppEditorPalette(get, core, draft, choose) {
+        const dialog = get('.ge-swatches').closest('dialog');
+        const view = get('.ge-swatches'), strip = get('.ge-strip'), empty = get('.ge-empty');
+        const search = get('.ge-search input'), use = get('.ge-use'), clear = get('.ge-clear-search');
+        const sort = get('.ge-sort'), imageBtn = get('.ge-image'), ownedBtn = get('.ge-owned');
+        const remember = (key, value) => { try { localStorage.setItem('gpp.editor.' + key, value); } catch (_) {} };
+        const recall = key => { try { return localStorage.getItem('gpp.editor.' + key); } catch (_) { return null; } };
+        for (const option of GPP_EDITOR_SORTS) sort.add(new Option(option.text, option.value));
+        sort.value = GPP_EDITOR_SORTS.some(o => o.value === recall('paletteSort')) ? recall('paletteSort') : 'default';
+        let source = recall('paletteSource') === 'owned' ? 'owned' : 'image';
+        let selected = null, colors = [], hits = new Set(), signature, listVersion = 0;
+        if (typeof gppInjectPaletteStyle === 'function') gppInjectPaletteStyle();
+
+        function owned() {
+            const out = [], seen = new Set();
+            for (const row of gppReadGamePalette()) {
+                const rgb = core.hexToPacked(row?.hex);
+                if (rgb === null || seen.has(rgb)) continue;
+                seen.add(rgb);
+                out.push(rgb);
+            }
+            return out;
         }
-        gppReadActiveColorOrder().forEach(hex => include(core.hexToPacked(hex)));
-        let selected = null, hovered = null, signature;
+        const count = rgb => draft.counts.get(rgb) || 0;
+        const hexOf = rgb => core.packedToHex(rgb);
+        function terms() {
+            return search.value.split(/[\s,]+/).map(t => t.toUpperCase()).filter(Boolean);
+        }
+        // The # is implied (shown left of the field), so keep only hex
+        // digits and separators while typing or pasting.
+        function clean() {
+            const next = search.value.replace(/#/g, '').replace(/[^0-9a-f\s,]/gi, '').toUpperCase();
+            if (next !== search.value) {
+                const caret = Math.max(0, search.selectionStart - (search.value.length - next.length));
+                search.value = next;
+                search.setSelectionRange(caret, caret);
+            }
+        }
+        // A single complete hex is a candidate paint color. Mark it New when
+        // the composite image has no pixels of it yet.
+        function candidate() {
+            const list = terms();
+            return list.length === 1 ? core.hexToPacked(list[0]) : null;
+        }
+        function syncSearchControls() {
+            const rgb = candidate();
+            clear.hidden = !search.value;
+            use.hidden = rgb === null;
+            if (rgb === null) return;
+            const isNew = !count(rgb);
+            use.querySelector('i').style.background = hexOf(rgb);
+            use.querySelector('span').textContent = isNew ? 'New' : 'Use';
+            use.classList.toggle('ge-new', isNew);
+            use.title = (isNew ? 'Not on the canvas yet. ' : '') + 'Paint with ' + hexOf(rgb) + ' (Enter)';
+            use.setAttribute('aria-label', use.title);
+        }
+        function rebuild() {
+            const base = source === 'owned' ? owned() : Array.from(draft.counts.keys()).filter(rgb => count(rgb) > 0);
+            const list = terms();
+            hits = new Set();
+            if (list.length) {
+                for (const rgb of base) {
+                    const hex = hexOf(rgb).slice(1);
+                    if (list.some(term => hex.includes(term))) hits.add(rgb);
+                }
+            }
+            const top = hits.size > 0;
+            const order = sort.value;
+            base.sort((a, b) => {
+                if (top) {
+                    const ha = hits.has(a), hb = hits.has(b);
+                    if (ha !== hb) return ha ? -1 : 1;
+                }
+                switch (order) {
+                    case 'leastUsed': return (count(a) - count(b)) || a - b;
+                    case 'byColor': return a - b;
+                    case 'byColorRev': return b - a;
+                    default: return (count(b) - count(a)) || a - b;
+                }
+            });
+            colors = base;
+            listVersion++;
+            empty.hidden = colors.length > 0;
+            empty.textContent = source === 'owned' ? 'No owned colors found.' : 'The image has no pixels yet.';
+            syncSearchControls();
+            if (top) view.scrollTop = 0;
+        }
         function describe(rgb) {
-            const n = draft.counts.get(rgb) || 0;
-            return core.packedToHex(rgb) + ' · ' + n.toLocaleString() + (n === 1 ? ' pixel' : ' pixels');
+            const n = count(rgb);
+            return hexOf(rgb) + ' · ' + n.toLocaleString() + (n === 1 ? ' pixel' : ' pixels');
         }
-        function show(rgb) {
-            hovered = rgb;
-            label.textContent = describe(rgb ?? selected);
-        }
+        function hideTip() { gppPaletteHideTooltip(); }
         function render() {
             const columns = Math.max(1, Math.floor(strip.clientWidth / 20));
             const rows = Math.ceil(colors.length / columns);
             strip.style.height = rows * 20 + 'px';
             const first = Math.max(0, Math.floor(view.scrollTop / 20) - 1) * columns;
             const end = Math.min(colors.length, first + (Math.ceil(view.clientHeight / 20) + 3) * columns);
-            const key = [first, end, columns].join('/');
+            const key = [first, end, columns, listVersion].join('/');
             if (signature !== key) {
                 signature = key;
+                hideTip();
                 strip.replaceChildren();
-                hovered = null;
                 for (let i = first; i < end; i++) {
                     const rgb = colors[i];
                     const btn = document.createElement('button');
                     btn.dataset.rgb = rgb;
-                    btn.style.background = core.packedToHex(rgb);
+                    btn.style.background = hexOf(rgb);
                     btn.style.left = (i % columns) * 20 + 'px';
                     btn.style.top = Math.floor(i / columns) * 20 + 'px';
-                    btn.onmouseenter = btn.onfocus = () => show(rgb);
-                    btn.onmouseleave = btn.onblur = () => show(null);
+                    btn.onmouseenter = e => gppPaletteShowTooltip(e, hexOf(rgb), { total: count(rgb) }, false, dialog);
+                    btn.onmousemove = gppPaletteMoveTooltip;
+                    btn.onmouseleave = hideTip;
                     btn.onclick = () => choose(rgb);
                     strip.appendChild(btn);
                 }
             }
             for (const btn of strip.children) {
                 const rgb = Number(btn.dataset.rgb);
-                btn.title = describe(rgb);
-                btn.setAttribute('aria-label', btn.title);
+                btn.setAttribute('aria-label', describe(rgb));
                 btn.setAttribute('aria-pressed', String(rgb === selected));
+                btn.classList.toggle('ge-hit', hits.has(rgb));
             }
-            show(hovered);
+        }
+        function setSource(next) {
+            source = next;
+            remember('paletteSource', next);
+            imageBtn.setAttribute('aria-pressed', String(next === 'image'));
+            ownedBtn.setAttribute('aria-pressed', String(next === 'owned'));
+            view.scrollTop = 0;
+            rebuild();
+            render();
+        }
+        imageBtn.onclick = () => setSource('image');
+        ownedBtn.onclick = () => setSource('owned');
+        sort.onchange = () => { remember('paletteSort', sort.value); rebuild(); render(); };
+        search.oninput = () => { clean(); rebuild(); render(); };
+        clear.onclick = () => { search.value = ''; rebuild(); render(); search.focus(); };
+        use.onclick = () => useSearch();
+        function useSearch() {
+            const rgb = candidate();
+            if (rgb !== null) choose(rgb);
         }
         const observer = new ResizeObserver(render);
         observer.observe(strip);
-        view.onscroll = render;
+        view.onscroll = () => { hideTip(); render(); };
+        setSource(source);
         return {
             select(rgb) { selected = rgb; render(); },
-            refresh() {
-                if (draft.counts.has(selected)) include(selected);
-                render();
-            },
-            disconnect() { observer.disconnect(); },
+            refresh() { rebuild(); render(); },
+            useSearch,
+            disconnect() { observer.disconnect(); hideTip(); },
         };
     }
 

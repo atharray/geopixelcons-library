@@ -41,11 +41,15 @@ export async function checkTemplateEditor() {
         send('pointermove', endX, endY);
         send('pointerup', endX, endY);
     }
+    // Type into the palette search (the # is implied) and press Enter.
     function color(value) {
-        const input = control('input[type=text]');
+        const input = control('.ge-search input');
         input.value = value;
-        input.dispatchEvent(new Event('change'));
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     }
+    const paint = () => control('.ge-ink output').textContent;
+    const swatch = rgb => control('[data-rgb="' + rgb + '"]');
     function pixel(canvas, x, y) {
         const [r, g, b, a] = canvas.getContext('2d').getImageData(x, y, 1, 1).data;
         return a ? core.packRgb(r, g, b) : null;
@@ -58,7 +62,35 @@ export async function checkTemplateEditor() {
         check(editor()?.open && !q('#gpp-lib-fullview-overlay'), 'Editor did not open independently');
         check(control('canvas').getBoundingClientRect().height > 0, 'Editor canvas collapsed');
         control('.ge-in').click();
+        const search = control('.ge-search input');
+        search.value = '#ab c1';
+        search.dispatchEvent(new Event('input'));
+        check(search.value === 'AB C1' && control('.ge-strip').firstChild.dataset.rgb === String(0xabc123)
+            && swatch(0xabc123).classList.contains('ge-hit') && control('.ge-use').hidden, 'Search strips # and bubbles hits');
+        search.value = 'e35132';
+        search.dispatchEvent(new Event('input'));
+        check(!control('.ge-use').hidden && control('.ge-use').textContent.includes('New'), 'New color indicator');
+        search.value = 'abc123';
+        search.dispatchEvent(new Event('input'));
+        check(control('.ge-use').textContent.includes('Use'), 'Existing color marked new');
+        control('.ge-sort').value = 'leastUsed';
+        control('.ge-sort').dispatchEvent(new Event('change'));
+        control('.ge-clear-search').click();
+        check(!search.value && control('.ge-strip').firstChild.dataset.rgb === String(0x703080), 'Least used sort');
+        control('.ge-sort').value = 'default';
+        control('.ge-sort').dispatchEvent(new Event('change'));
+        control('.ge-owned').click();
+        check(swatch(0xff0000) && !swatch(0x703080), 'Owned colors palette');
+        control('.ge-image').click();
+        check(!swatch(0xff0000) && swatch(0x703080), 'Image palette');
+        swatch(0x703080).dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
+        swatch(0x703080).dispatchEvent(new MouseEvent('mouseenter', { clientX: 50, clientY: 50 }));
+        const tip = editor().querySelector('#gpp-palette-tooltip');
+        check(tip && tip.style.display === 'block' && tip.textContent.includes('5 px'), 'Palette hover tooltip');
+        swatch(0x703080).dispatchEvent(new MouseEvent('mouseleave'));
+        check(tip.style.display === 'none', 'Tooltip stayed open');
         color('#e35132');
+        check(paint() === '#E35132', 'Search did not set paint color');
         stroke('rectangle', 0, 0, 4, 4);
         check(pixel(control('canvas'), 0, 3) === 0xe35132 && pixel(control('canvas'), 1, 1) === 0xabc123, 'Rectangle outline');
         control('[data-for="rectangle"]').click();
@@ -68,7 +100,7 @@ export async function checkTemplateEditor() {
         check(pixel(control('canvas'), 2, 2) === 0xe35132, 'Reverse filled rectangle');
         control('.ge-undo').click();
         stroke('picker', 0, 3);
-        check(control('input[type=text]').value === '#E35132', 'Eyedropper');
+        check(paint() === '#E35132', 'Eyedropper');
         stroke('line', 0, 0, 4, 4);
         check(pixel(control('canvas'), 2, 2) === 0xe35132, 'Line interpolation');
         control('[data-tool="pencil"]').click();
@@ -107,8 +139,8 @@ export async function checkTemplateEditor() {
         color('#ee6956');
         stroke('pencil', 0, 0, 3, 0);
         check(pixel(control('canvas'), 2, 0) === 0xee6956, 'Pencil left gaps');
-        check(control('[data-rgb="' + 0xee6956 + '"]').title.includes('4 pixels'), 'New color count');
-        check(control('[data-rgb="' + 0xabc123 + '"]').title.includes('20 pixels'), 'Old color count');
+        check(swatch(0xee6956).getAttribute('aria-label').includes('4 pixels'), 'New color count');
+        check(swatch(0xabc123).getAttribute('aria-label').includes('20 pixels'), 'Old color count');
         control('.ge-original').click();
         check(pixel(control('canvas'), 7, 1) === null && pixel(control('canvas'), 0, 0) === 0xee6956, 'Edits only');
         control('.ge-edits').click();

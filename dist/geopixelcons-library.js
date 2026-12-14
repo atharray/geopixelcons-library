@@ -11368,67 +11368,166 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 
     // A 20px gapless grid like PixelconTools. Keep only visible rows in
     // the DOM, including when a photo uses the entire 16-bit palette.
-    function gppEditorPalette(get, core, template, draft, choose) {
-        const view = get('.ge-swatches'), strip = get('.ge-strip'), label = get('.ge-count');
-        const colors = Array.from(template.palette);
-        const known = new Set(colors);
-        function include(rgb) {
-            if (rgb === null || known.has(rgb)) return;
-            colors.push(rgb);
-            known.add(rgb);
+    // Sorting, the hex search and the hover tooltip follow Ghost++'s own
+    // palette (gpp-palette.js) so both palettes behave the same way.
+    const GPP_EDITOR_SORTS = [
+        { value: 'default', text: 'Sort: Most used (default)' },
+        { value: 'leastUsed', text: 'Sort: Least used' },
+        { value: 'byColor', text: 'Sort: Color' },
+        { value: 'byColorRev', text: 'Sort: Color reversed' },
+    ];
+    function gppEditorPalette(get, core, draft, choose) {
+        const dialog = get('.ge-swatches').closest('dialog');
+        const view = get('.ge-swatches'), strip = get('.ge-strip'), empty = get('.ge-empty');
+        const search = get('.ge-search input'), use = get('.ge-use'), clear = get('.ge-clear-search');
+        const sort = get('.ge-sort'), imageBtn = get('.ge-image'), ownedBtn = get('.ge-owned');
+        const remember = (key, value) => { try { localStorage.setItem('gpp.editor.' + key, value); } catch (_) {} };
+        const recall = key => { try { return localStorage.getItem('gpp.editor.' + key); } catch (_) { return null; } };
+        for (const option of GPP_EDITOR_SORTS) sort.add(new Option(option.text, option.value));
+        sort.value = GPP_EDITOR_SORTS.some(o => o.value === recall('paletteSort')) ? recall('paletteSort') : 'default';
+        let source = recall('paletteSource') === 'owned' ? 'owned' : 'image';
+        let selected = null, colors = [], hits = new Set(), signature, listVersion = 0;
+        if (typeof gppInjectPaletteStyle === 'function') gppInjectPaletteStyle();
+
+        function owned() {
+            const out = [], seen = new Set();
+            for (const row of gppReadGamePalette()) {
+                const rgb = core.hexToPacked(row?.hex);
+                if (rgb === null || seen.has(rgb)) continue;
+                seen.add(rgb);
+                out.push(rgb);
+            }
+            return out;
         }
-        gppReadActiveColorOrder().forEach(hex => include(core.hexToPacked(hex)));
-        let selected = null, hovered = null, signature;
+        const count = rgb => draft.counts.get(rgb) || 0;
+        const hexOf = rgb => core.packedToHex(rgb);
+        function terms() {
+            return search.value.split(/[\s,]+/).map(t => t.toUpperCase()).filter(Boolean);
+        }
+        // The # is implied (shown left of the field), so keep only hex
+        // digits and separators while typing or pasting.
+        function clean() {
+            const next = search.value.replace(/#/g, '').replace(/[^0-9a-f\s,]/gi, '').toUpperCase();
+            if (next !== search.value) {
+                const caret = Math.max(0, search.selectionStart - (search.value.length - next.length));
+                search.value = next;
+                search.setSelectionRange(caret, caret);
+            }
+        }
+        // A single complete hex is a candidate paint color. Mark it New when
+        // the composite image has no pixels of it yet.
+        function candidate() {
+            const list = terms();
+            return list.length === 1 ? core.hexToPacked(list[0]) : null;
+        }
+        function syncSearchControls() {
+            const rgb = candidate();
+            clear.hidden = !search.value;
+            use.hidden = rgb === null;
+            if (rgb === null) return;
+            const isNew = !count(rgb);
+            use.querySelector('i').style.background = hexOf(rgb);
+            use.querySelector('span').textContent = isNew ? 'New' : 'Use';
+            use.classList.toggle('ge-new', isNew);
+            use.title = (isNew ? 'Not on the canvas yet. ' : '') + 'Paint with ' + hexOf(rgb) + ' (Enter)';
+            use.setAttribute('aria-label', use.title);
+        }
+        function rebuild() {
+            const base = source === 'owned' ? owned() : Array.from(draft.counts.keys()).filter(rgb => count(rgb) > 0);
+            const list = terms();
+            hits = new Set();
+            if (list.length) {
+                for (const rgb of base) {
+                    const hex = hexOf(rgb).slice(1);
+                    if (list.some(term => hex.includes(term))) hits.add(rgb);
+                }
+            }
+            const top = hits.size > 0;
+            const order = sort.value;
+            base.sort((a, b) => {
+                if (top) {
+                    const ha = hits.has(a), hb = hits.has(b);
+                    if (ha !== hb) return ha ? -1 : 1;
+                }
+                switch (order) {
+                    case 'leastUsed': return (count(a) - count(b)) || a - b;
+                    case 'byColor': return a - b;
+                    case 'byColorRev': return b - a;
+                    default: return (count(b) - count(a)) || a - b;
+                }
+            });
+            colors = base;
+            listVersion++;
+            empty.hidden = colors.length > 0;
+            empty.textContent = source === 'owned' ? 'No owned colors found.' : 'The image has no pixels yet.';
+            syncSearchControls();
+            if (top) view.scrollTop = 0;
+        }
         function describe(rgb) {
-            const n = draft.counts.get(rgb) || 0;
-            return core.packedToHex(rgb) + ' · ' + n.toLocaleString() + (n === 1 ? ' pixel' : ' pixels');
+            const n = count(rgb);
+            return hexOf(rgb) + ' · ' + n.toLocaleString() + (n === 1 ? ' pixel' : ' pixels');
         }
-        function show(rgb) {
-            hovered = rgb;
-            label.textContent = describe(rgb ?? selected);
-        }
+        function hideTip() { gppPaletteHideTooltip(); }
         function render() {
             const columns = Math.max(1, Math.floor(strip.clientWidth / 20));
             const rows = Math.ceil(colors.length / columns);
             strip.style.height = rows * 20 + 'px';
             const first = Math.max(0, Math.floor(view.scrollTop / 20) - 1) * columns;
             const end = Math.min(colors.length, first + (Math.ceil(view.clientHeight / 20) + 3) * columns);
-            const key = [first, end, columns].join('/');
+            const key = [first, end, columns, listVersion].join('/');
             if (signature !== key) {
                 signature = key;
+                hideTip();
                 strip.replaceChildren();
-                hovered = null;
                 for (let i = first; i < end; i++) {
                     const rgb = colors[i];
                     const btn = document.createElement('button');
                     btn.dataset.rgb = rgb;
-                    btn.style.background = core.packedToHex(rgb);
+                    btn.style.background = hexOf(rgb);
                     btn.style.left = (i % columns) * 20 + 'px';
                     btn.style.top = Math.floor(i / columns) * 20 + 'px';
-                    btn.onmouseenter = btn.onfocus = () => show(rgb);
-                    btn.onmouseleave = btn.onblur = () => show(null);
+                    btn.onmouseenter = e => gppPaletteShowTooltip(e, hexOf(rgb), { total: count(rgb) }, false, dialog);
+                    btn.onmousemove = gppPaletteMoveTooltip;
+                    btn.onmouseleave = hideTip;
                     btn.onclick = () => choose(rgb);
                     strip.appendChild(btn);
                 }
             }
             for (const btn of strip.children) {
                 const rgb = Number(btn.dataset.rgb);
-                btn.title = describe(rgb);
-                btn.setAttribute('aria-label', btn.title);
+                btn.setAttribute('aria-label', describe(rgb));
                 btn.setAttribute('aria-pressed', String(rgb === selected));
+                btn.classList.toggle('ge-hit', hits.has(rgb));
             }
-            show(hovered);
+        }
+        function setSource(next) {
+            source = next;
+            remember('paletteSource', next);
+            imageBtn.setAttribute('aria-pressed', String(next === 'image'));
+            ownedBtn.setAttribute('aria-pressed', String(next === 'owned'));
+            view.scrollTop = 0;
+            rebuild();
+            render();
+        }
+        imageBtn.onclick = () => setSource('image');
+        ownedBtn.onclick = () => setSource('owned');
+        sort.onchange = () => { remember('paletteSort', sort.value); rebuild(); render(); };
+        search.oninput = () => { clean(); rebuild(); render(); };
+        clear.onclick = () => { search.value = ''; rebuild(); render(); search.focus(); };
+        use.onclick = () => useSearch();
+        function useSearch() {
+            const rgb = candidate();
+            if (rgb !== null) choose(rgb);
         }
         const observer = new ResizeObserver(render);
         observer.observe(strip);
-        view.onscroll = render;
+        view.onscroll = () => { hideTip(); render(); };
+        setSource(source);
         return {
             select(rgb) { selected = rgb; render(); },
-            refresh() {
-                if (draft.counts.has(selected)) include(selected);
-                render();
-            },
-            disconnect() { observer.disconnect(); },
+            refresh() { rebuild(); render(); },
+            useSearch,
+            disconnect() { observer.disconnect(); hideTip(); },
         };
     }
 
@@ -11704,7 +11803,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             register(rgb);
             counts.set(rgb, template.counts[i]);
         });
-        let historyBytes = 0, changed = 0;
+        let historyBytes = 0, changed = 0, revision = 0;
         function replace(i, value) {
             const old = pixels[i];
             if (old === value) return;
@@ -11746,6 +11845,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 
         function finish() {
             if (!changes.size) return;
+            revision++;
             redo.length = 0;
             undo.push(changes);
             historyBytes += changes.size * block * 4;
@@ -11758,6 +11858,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         function travel(back) {
             const entry = (back ? undo : redo).pop();
             if (!entry) return;
+            revision++;
             swap(entry, true);
             historyBytes += (back ? -1 : 1) * entry.size * block * 4;
             (back ? redo : undo).push(entry);
@@ -11869,6 +11970,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             rgba, image, counts, register, draw, fill, revert, finish, travel, render, summary,
             get dirty() { return changed !== 0; },
             get changed() { return changed; },
+            get revision() { return revision; },
             get canUndo() { return !!undo.length; },
             get canRedo() { return !!redo.length; },
         };
@@ -11971,10 +12073,30 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             #gpp-template-editor label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; }
             #gpp-template-editor input[type=checkbox] { display: inline-block; width: 16px; height: 16px; min-width: 0; margin: 0; padding: 0; accent-color: var(--accent); }
             #gpp-template-editor .ge-layers { margin-left: auto; display: flex; gap: 12px; }
-            #gpp-template-editor .ge-colors { border-top: 1px solid var(--edge); padding-block: 6px; }
-            #gpp-template-editor .ge-count { flex: 1; text-align: right; color: var(--sub); font-variant-numeric: tabular-nums; }
-            #gpp-template-editor input[type=color] { padding: 2px; width: 42px; }
-            #gpp-template-editor input[type=text] { width: 84px; font: 13px monospace; cursor: text; }
+            #gpp-template-editor .ge-colors { border-top: 1px solid var(--edge); padding-block: 6px; flex-wrap: wrap; }
+            #gpp-template-editor .ge-ink { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+            #gpp-template-editor .ge-ink output { font: 13px ui-monospace, monospace; }
+            #gpp-template-editor input[type=color] { padding: 2px; width: 34px; }
+            #gpp-template-editor .ge-search {
+                display: flex; flex: 1 1 170px; align-items: center; height: 33px; min-width: 0;
+                padding: 0 5px 0 9px; border-radius: 7px; border: 1px solid var(--edge);
+                background: var(--soft); color: var(--sub); font: 13px ui-monospace, monospace;
+            }
+            #gpp-template-editor .ge-search:focus-within { border-color: var(--accent); }
+            #gpp-template-editor .ge-search input {
+                flex: 1; min-width: 0; width: 0; height: 100%; padding: 0 3px; border: 0; outline: none;
+                background: transparent; color: ${t2('#17233b', '#f5f5f5')}; cursor: text;
+            }
+            #gpp-template-editor .ge-search button { height: 24px; font: 12px system-ui; padding: 0 6px; min-width: 22px; }
+            #gpp-template-editor .ge-search .ge-use { color: var(--accent); background: var(--panel); }
+            #gpp-template-editor .ge-use { display: inline-flex; align-items: center; gap: 4px; }
+            #gpp-template-editor .ge-use[hidden] { display: none; }
+            #gpp-template-editor .ge-use i { display: inline-block; height: 12px; width: 12px; border: 1px solid var(--edge); border-radius: 2px; }
+            #gpp-template-editor .ge-use.ge-new { color: ${t2('#b45309', '#f9e2af')}; border-color: currentColor; font-weight: 700; }
+            #gpp-template-editor .ge-clear-search { border: 0; }
+            #gpp-template-editor .ge-sources { display: flex; gap: 2px; }
+            #gpp-template-editor .ge-source-controls { display: flex; align-items: center; gap: 8px; }
+            #gpp-template-editor .ge-empty { text-align: center; padding: 4px; color: var(--sub); }
             #gpp-template-editor .ge-swatches {
                 flex: none; margin: 0 12px 9px; padding: 4px; overflow: auto; overscroll-behavior: contain;
                 background: var(--soft); max-height: min(15dvh, 108px); scrollbar-width: thin; border-radius: 6px;
@@ -11984,6 +12106,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 position: absolute; width: 20px; height: 20px; min-width: 0; padding: 0; border: 0; border-radius: 0;
             }
             #gpp-template-editor .ge-strip [aria-pressed=true] { box-shadow: inset 0 0 0 2px white, inset 0 0 0 3px black; }
+            #gpp-template-editor .ge-strip .ge-hit { box-shadow: inset 0 0 0 2px gold, inset 0 0 0 3px black; }
+            #gpp-template-editor .ge-strip .ge-hit[aria-pressed=true] { box-shadow: inset 0 0 0 2px white, inset 0 0 0 3px black, 0 0 0 1px gold; }
             #gpp-template-editor .ge-strip button:is(:hover,:focus-visible) {
                 z-index: 1; transform: scale(1.35); outline: 1px solid var(--panel); outline-offset: -1px;
             }
@@ -12051,12 +12175,16 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 #gpp-template-editor .ge-tools span, #gpp-template-editor .ge-coords { display: none; }
                 #gpp-template-editor .ge-tools button { padding: 0; }
                 #gpp-template-editor .ge-status button { padding: 0 5px; }
-                #gpp-template-editor .ge-count { font-size: 11px; }
+                #gpp-template-editor .ge-ink span { display: none; }
+                #gpp-template-editor .ge-source-controls { gap: 4px; }
                 #gpp-template-editor .ge-layers { font-size: 12px; gap: 7px; }
                 #gpp-template-editor .ge-swatches { margin: 0 6px 5px; }
                 #gpp-template-editor .ge-footer button { padding: 0 9px; }
             }
             @media (max-width: 680px) {
+                #gpp-template-editor .ge-source-controls { width: 100%; justify-content: space-between; }
+                #gpp-template-editor .ge-colors { font-size: 12px; }
+                #gpp-template-editor .ge-search { flex-basis: 145px; }
                 #gpp-template-editor .ge-layers { width: 100%; justify-content: center; padding-block: 3px; }
                 #gpp-template-editor .ge-tools { flex-wrap: wrap; justify-content: center; }
                 #gpp-template-editor .ge-header strong { white-space: nowrap; }
@@ -12068,9 +12196,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             @media (max-height: 450px) {
                 #gpp-template-editor { height: 99dvh; }
                 #gpp-template-editor .ge-swatches { height: 30px; }
-                #gpp-template-editor .ge-colors { position: absolute; bottom: 38px; right: 0; z-index: 1; }
-                #gpp-template-editor .ge-swatches { margin-right: 155px; }
-                #gpp-template-editor .ge-count, #gpp-template-editor .ge-stats { display: none; }
+                #gpp-template-editor .ge-stats { display: none; }
+                #gpp-template-editor .ge-source-controls { width: auto; }
+                #gpp-template-editor .ge-colors { flex-wrap: nowrap; overflow-x: auto; }
+                #gpp-template-editor .ge-search { min-width: 156px; }
                 #gpp-template-editor .ge-row { padding-block: 2px; }
             }
         </style>
@@ -12103,11 +12232,26 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             <button class="ge-fit">Fit</button>
         </div>
         <div class="ge-row ge-colors">
-            <input type="color" aria-label="Choose color">
-            <input type="text" aria-label="Hex color" maxlength="7" spellcheck="false">
-            <span class="ge-count"></span>
+            <div class="ge-ink"><span>Paint</span><input type="color" aria-label="Choose paint color">
+                <output aria-label="Selected paint color"></output>
+            </div>
+            <div class="ge-search">
+                <span aria-hidden="true">#</span>
+                <input type="text" aria-label="Search palette by hex" placeholder="Search hex" spellcheck="false" autocomplete="off">
+                <button class="ge-use" hidden><i></i><span></span></button>
+                <button class="ge-clear-search" aria-label="Clear search" hidden>×</button>
+            </div>
+            <div class="ge-source-controls">
+                <div class="ge-sources" role="group" aria-label="Palette source">
+                    <button class="ge-image" aria-pressed="true">Image</button>
+                    <button class="ge-owned" aria-pressed="false">Owned</button>
+                </div>
+                <select class="ge-sort" aria-label="Sort palette"></select>
+            </div>
         </div>
-        <div class="ge-swatches" role="group" aria-label="Template and active colors"><div class="ge-strip"></div></div>
+        <div class="ge-swatches" role="group" aria-label="Palette">
+            <div class="ge-strip"></div><div class="ge-empty" hidden></div>
+        </div>
         <div class="ge-row ge-footer">
             <button class="ge-preview">Canvas preview</button>
             <span class="ge-stats"></span>
@@ -12264,17 +12408,16 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         };
         selectTool('pencil');
 
-        const palette = gppEditorPalette(get, core, template, draft, choose);
+        const palette = gppEditorPalette(get, core, draft, choose);
         function choose(rgb) {
             const color = core.packedToHex(rgb);
             picker.value = color;
-            hex.value = color;
+            get('.ge-ink output').textContent = color;
             palette.select(rgb);
             if (tool === 'picker' || tool === 'eraser') selectTool('pencil');
         }
         choose(template.palette[0] ?? 0);
         picker.oninput = () => choose(core.hexToPacked(picker.value));
-        hex.onchange = () => choose(core.hexToPacked(hex.value) ?? core.hexToPacked(picker.value));
 
         function scale(next, clientX, clientY) {
             if (stroke) return;
@@ -12401,7 +12544,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             // Keep Ghost++ placement shortcuts and the underlying info modal inert.
             event.stopPropagation();
             const key = event.key.toLowerCase();
-            if (key === 'escape') {
+            if (event.target === hex && key === 'enter' && !event.isComposing) {
+                event.preventDefault();
+                palette.useSearch();
+            } else if (key === 'escape') {
                 event.preventDefault();
                 cancel();
             } else if (!panel && !restorePreview && (event.ctrlKey || event.metaKey) && event.target !== hex && (key === 'z' || key === 'y')) {
@@ -13355,17 +13501,19 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // lazily on first hover and reused for every swatch afterward, same
     // pattern as gpp-library.js's floating hover preview.
     let gppPaletteTooltipEl = null;
-    function gppPaletteEnsureTooltipEl() {
-        if (gppPaletteTooltipEl && document.body.contains(gppPaletteTooltipEl)) return gppPaletteTooltipEl;
-        const el = document.createElement('div');
-        el.id = 'gpp-palette-tooltip';
-        document.body.appendChild(el);
-        gppPaletteTooltipEl = el;
-        return el;
+    function gppPaletteEnsureTooltipEl(host = document.body) {
+        if (!gppPaletteTooltipEl) {
+            gppPaletteTooltipEl = document.createElement('div');
+            gppPaletteTooltipEl.id = 'gpp-palette-tooltip';
+            gppPaletteTooltipEl.setAttribute('role', 'tooltip');
+        }
+        // A native modal sits in the top layer above all body-level tooltips.
+        if (gppPaletteTooltipEl.parentNode !== host) host.appendChild(gppPaletteTooltipEl);
+        return gppPaletteTooltipEl;
     }
-    function gppPaletteShowTooltip(event, hex, stats, hasProgress) {
+    function gppPaletteShowTooltip(event, hex, stats, hasProgress, host) {
         if (!gppHoverTooltipAllowed()) return;
-        const el = gppPaletteEnsureTooltipEl();
+        const el = gppPaletteEnsureTooltipEl(host);
         const hexLine = document.createElement('div');
         hexLine.className = 'gpp-palette-tooltip-hex';
         const swatchDot = document.createElement('span');

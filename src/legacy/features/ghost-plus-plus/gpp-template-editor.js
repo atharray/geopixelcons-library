@@ -22,7 +22,7 @@
             register(rgb);
             counts.set(rgb, template.counts[i]);
         });
-        let historyBytes = 0, changed = 0;
+        let historyBytes = 0, changed = 0, revision = 0;
         function replace(i, value) {
             const old = pixels[i];
             if (old === value) return;
@@ -64,6 +64,7 @@
 
         function finish() {
             if (!changes.size) return;
+            revision++;
             redo.length = 0;
             undo.push(changes);
             historyBytes += changes.size * block * 4;
@@ -76,6 +77,7 @@
         function travel(back) {
             const entry = (back ? undo : redo).pop();
             if (!entry) return;
+            revision++;
             swap(entry, true);
             historyBytes += (back ? -1 : 1) * entry.size * block * 4;
             (back ? redo : undo).push(entry);
@@ -187,6 +189,7 @@
             rgba, image, counts, register, draw, fill, revert, finish, travel, render, summary,
             get dirty() { return changed !== 0; },
             get changed() { return changed; },
+            get revision() { return revision; },
             get canUndo() { return !!undo.length; },
             get canRedo() { return !!redo.length; },
         };
@@ -289,10 +292,30 @@
             #gpp-template-editor label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; }
             #gpp-template-editor input[type=checkbox] { display: inline-block; width: 16px; height: 16px; min-width: 0; margin: 0; padding: 0; accent-color: var(--accent); }
             #gpp-template-editor .ge-layers { margin-left: auto; display: flex; gap: 12px; }
-            #gpp-template-editor .ge-colors { border-top: 1px solid var(--edge); padding-block: 6px; }
-            #gpp-template-editor .ge-count { flex: 1; text-align: right; color: var(--sub); font-variant-numeric: tabular-nums; }
-            #gpp-template-editor input[type=color] { padding: 2px; width: 42px; }
-            #gpp-template-editor input[type=text] { width: 84px; font: 13px monospace; cursor: text; }
+            #gpp-template-editor .ge-colors { border-top: 1px solid var(--edge); padding-block: 6px; flex-wrap: wrap; }
+            #gpp-template-editor .ge-ink { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+            #gpp-template-editor .ge-ink output { font: 13px ui-monospace, monospace; }
+            #gpp-template-editor input[type=color] { padding: 2px; width: 34px; }
+            #gpp-template-editor .ge-search {
+                display: flex; flex: 1 1 170px; align-items: center; height: 33px; min-width: 0;
+                padding: 0 5px 0 9px; border-radius: 7px; border: 1px solid var(--edge);
+                background: var(--soft); color: var(--sub); font: 13px ui-monospace, monospace;
+            }
+            #gpp-template-editor .ge-search:focus-within { border-color: var(--accent); }
+            #gpp-template-editor .ge-search input {
+                flex: 1; min-width: 0; width: 0; height: 100%; padding: 0 3px; border: 0; outline: none;
+                background: transparent; color: ${t2('#17233b', '#f5f5f5')}; cursor: text;
+            }
+            #gpp-template-editor .ge-search button { height: 24px; font: 12px system-ui; padding: 0 6px; min-width: 22px; }
+            #gpp-template-editor .ge-search .ge-use { color: var(--accent); background: var(--panel); }
+            #gpp-template-editor .ge-use { display: inline-flex; align-items: center; gap: 4px; }
+            #gpp-template-editor .ge-use[hidden] { display: none; }
+            #gpp-template-editor .ge-use i { display: inline-block; height: 12px; width: 12px; border: 1px solid var(--edge); border-radius: 2px; }
+            #gpp-template-editor .ge-use.ge-new { color: ${t2('#b45309', '#f9e2af')}; border-color: currentColor; font-weight: 700; }
+            #gpp-template-editor .ge-clear-search { border: 0; }
+            #gpp-template-editor .ge-sources { display: flex; gap: 2px; }
+            #gpp-template-editor .ge-source-controls { display: flex; align-items: center; gap: 8px; }
+            #gpp-template-editor .ge-empty { text-align: center; padding: 4px; color: var(--sub); }
             #gpp-template-editor .ge-swatches {
                 flex: none; margin: 0 12px 9px; padding: 4px; overflow: auto; overscroll-behavior: contain;
                 background: var(--soft); max-height: min(15dvh, 108px); scrollbar-width: thin; border-radius: 6px;
@@ -302,6 +325,8 @@
                 position: absolute; width: 20px; height: 20px; min-width: 0; padding: 0; border: 0; border-radius: 0;
             }
             #gpp-template-editor .ge-strip [aria-pressed=true] { box-shadow: inset 0 0 0 2px white, inset 0 0 0 3px black; }
+            #gpp-template-editor .ge-strip .ge-hit { box-shadow: inset 0 0 0 2px gold, inset 0 0 0 3px black; }
+            #gpp-template-editor .ge-strip .ge-hit[aria-pressed=true] { box-shadow: inset 0 0 0 2px white, inset 0 0 0 3px black, 0 0 0 1px gold; }
             #gpp-template-editor .ge-strip button:is(:hover,:focus-visible) {
                 z-index: 1; transform: scale(1.35); outline: 1px solid var(--panel); outline-offset: -1px;
             }
@@ -369,12 +394,16 @@
                 #gpp-template-editor .ge-tools span, #gpp-template-editor .ge-coords { display: none; }
                 #gpp-template-editor .ge-tools button { padding: 0; }
                 #gpp-template-editor .ge-status button { padding: 0 5px; }
-                #gpp-template-editor .ge-count { font-size: 11px; }
+                #gpp-template-editor .ge-ink span { display: none; }
+                #gpp-template-editor .ge-source-controls { gap: 4px; }
                 #gpp-template-editor .ge-layers { font-size: 12px; gap: 7px; }
                 #gpp-template-editor .ge-swatches { margin: 0 6px 5px; }
                 #gpp-template-editor .ge-footer button { padding: 0 9px; }
             }
             @media (max-width: 680px) {
+                #gpp-template-editor .ge-source-controls { width: 100%; justify-content: space-between; }
+                #gpp-template-editor .ge-colors { font-size: 12px; }
+                #gpp-template-editor .ge-search { flex-basis: 145px; }
                 #gpp-template-editor .ge-layers { width: 100%; justify-content: center; padding-block: 3px; }
                 #gpp-template-editor .ge-tools { flex-wrap: wrap; justify-content: center; }
                 #gpp-template-editor .ge-header strong { white-space: nowrap; }
@@ -386,9 +415,10 @@
             @media (max-height: 450px) {
                 #gpp-template-editor { height: 99dvh; }
                 #gpp-template-editor .ge-swatches { height: 30px; }
-                #gpp-template-editor .ge-colors { position: absolute; bottom: 38px; right: 0; z-index: 1; }
-                #gpp-template-editor .ge-swatches { margin-right: 155px; }
-                #gpp-template-editor .ge-count, #gpp-template-editor .ge-stats { display: none; }
+                #gpp-template-editor .ge-stats { display: none; }
+                #gpp-template-editor .ge-source-controls { width: auto; }
+                #gpp-template-editor .ge-colors { flex-wrap: nowrap; overflow-x: auto; }
+                #gpp-template-editor .ge-search { min-width: 156px; }
                 #gpp-template-editor .ge-row { padding-block: 2px; }
             }
         </style>
@@ -421,11 +451,26 @@
             <button class="ge-fit">Fit</button>
         </div>
         <div class="ge-row ge-colors">
-            <input type="color" aria-label="Choose color">
-            <input type="text" aria-label="Hex color" maxlength="7" spellcheck="false">
-            <span class="ge-count"></span>
+            <div class="ge-ink"><span>Paint</span><input type="color" aria-label="Choose paint color">
+                <output aria-label="Selected paint color"></output>
+            </div>
+            <div class="ge-search">
+                <span aria-hidden="true">#</span>
+                <input type="text" aria-label="Search palette by hex" placeholder="Search hex" spellcheck="false" autocomplete="off">
+                <button class="ge-use" hidden><i></i><span></span></button>
+                <button class="ge-clear-search" aria-label="Clear search" hidden>×</button>
+            </div>
+            <div class="ge-source-controls">
+                <div class="ge-sources" role="group" aria-label="Palette source">
+                    <button class="ge-image" aria-pressed="true">Image</button>
+                    <button class="ge-owned" aria-pressed="false">Owned</button>
+                </div>
+                <select class="ge-sort" aria-label="Sort palette"></select>
+            </div>
         </div>
-        <div class="ge-swatches" role="group" aria-label="Template and active colors"><div class="ge-strip"></div></div>
+        <div class="ge-swatches" role="group" aria-label="Palette">
+            <div class="ge-strip"></div><div class="ge-empty" hidden></div>
+        </div>
         <div class="ge-row ge-footer">
             <button class="ge-preview">Canvas preview</button>
             <span class="ge-stats"></span>
@@ -582,17 +627,16 @@
         };
         selectTool('pencil');
 
-        const palette = gppEditorPalette(get, core, template, draft, choose);
+        const palette = gppEditorPalette(get, core, draft, choose);
         function choose(rgb) {
             const color = core.packedToHex(rgb);
             picker.value = color;
-            hex.value = color;
+            get('.ge-ink output').textContent = color;
             palette.select(rgb);
             if (tool === 'picker' || tool === 'eraser') selectTool('pencil');
         }
         choose(template.palette[0] ?? 0);
         picker.oninput = () => choose(core.hexToPacked(picker.value));
-        hex.onchange = () => choose(core.hexToPacked(hex.value) ?? core.hexToPacked(picker.value));
 
         function scale(next, clientX, clientY) {
             if (stroke) return;
@@ -719,7 +763,10 @@
             // Keep Ghost++ placement shortcuts and the underlying info modal inert.
             event.stopPropagation();
             const key = event.key.toLowerCase();
-            if (key === 'escape') {
+            if (event.target === hex && key === 'enter' && !event.isComposing) {
+                event.preventDefault();
+                palette.useSearch();
+            } else if (key === 'escape') {
                 event.preventDefault();
                 cancel();
             } else if (!panel && !restorePreview && (event.ctrlKey || event.metaKey) && event.target !== hex && (key === 'z' || key === 'y')) {
