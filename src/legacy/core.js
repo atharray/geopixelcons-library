@@ -1612,7 +1612,7 @@
             version: '2.23.0',
             date: '2026-12-13',
             items: [
-                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Edit a saved template right on the site. Click the pencil under your Ghost++ preview or open ℹ️ in the bottom controls and click the pencil. Draw, erase, fill, and undo before saving.' },
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Edit templates with custom brushes, fills, and a color grid with pixel counts. Click the pencil under your Ghost++ preview or in the ℹ️ window in the bottom controls. Check your edits with Mask, preview them on the map, and review color changes before saving.' },
             ]
         },
         {

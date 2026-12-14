@@ -24,7 +24,7 @@ export async function checkTemplateEditor() {
     original.opacity = 0.81;
     core.maskSet(original.mask, original.palette.indexOf(0xabc123), false);
     await gppState.persistTemplateState(original);
-    function stroke(tool, x, y, endX = x, endY = y) {
+    function stroke(tool, x, y, endX = x, endY = y, button = 0) {
         control('[data-tool="' + tool + '"]').click();
         const canvas = control('canvas');
         const rect = canvas.getBoundingClientRect();
@@ -32,7 +32,7 @@ export async function checkTemplateEditor() {
         canvas.setPointerCapture = () => {};
         function send(type, col, row) {
             canvas.dispatchEvent(new PointerEvent(type, {
-                bubbles: true, pointerId: 4, pointerType: 'touch',
+                bubbles: true, pointerId: 4, pointerType: button ? 'mouse' : 'touch', button,
                 clientX: rect.left + (col + 0.5) * rect.width / 9,
                 clientY: rect.top + (row + 0.5) * rect.height / 5,
             }));
@@ -61,10 +61,29 @@ export async function checkTemplateEditor() {
         color('#e35132');
         stroke('rectangle', 0, 0, 4, 4);
         check(pixel(control('canvas'), 0, 3) === 0xe35132 && pixel(control('canvas'), 1, 1) === 0xabc123, 'Rectangle outline');
+        control('[data-for="rectangle"]').click();
+        check(!control('.ge-filled').checked && !control('.ge-popup').hidden, 'Fill should default off');
+        control('.ge-filled').click();
+        stroke('rectangle', 4, 4, 0, 0);
+        check(pixel(control('canvas'), 2, 2) === 0xe35132, 'Reverse filled rectangle');
+        control('.ge-undo').click();
         stroke('picker', 0, 3);
         check(control('input[type=text]').value === '#E35132', 'Eyedropper');
         stroke('line', 0, 0, 4, 4);
         check(pixel(control('canvas'), 2, 2) === 0xe35132, 'Line interpolation');
+        control('[data-tool="pencil"]').click();
+        control('[data-for="pencil"]').click();
+        control('.ge-brushes').click();
+        control('.ge-clear').click();
+        control('[data-point="1,1"]').click();
+        control('.ge-store').click();
+        control('.ge-reset').click();
+        control('.ge-load').click();
+        control('.ge-apply').click();
+        stroke('pencil', 6, 2);
+        check(pixel(control('canvas'), 7, 1) === 0xe35132 && pixel(control('canvas'), 6, 2) === 0xabc123, 'Brush offset or preset');
+        stroke('pencil', 6, 2, 3, 2, 2);
+        check(pixel(control('canvas'), 6, 2) === 0xabc123, 'Right drag modified the image');
         window.confirm = () => false;
         control('.ge-cancel').click();
         check(editor()?.open, 'Discard declined');
@@ -88,7 +107,35 @@ export async function checkTemplateEditor() {
         color('#ee6956');
         stroke('pencil', 0, 0, 3, 0);
         check(pixel(control('canvas'), 2, 0) === 0xee6956, 'Pencil left gaps');
+        check(control('[data-rgb="' + 0xee6956 + '"]').title.includes('4 pixels'), 'New color count');
+        check(control('[data-rgb="' + 0xabc123 + '"]').title.includes('20 pixels'), 'Old color count');
+        control('.ge-original').click();
+        check(pixel(control('canvas'), 7, 1) === null && pixel(control('canvas'), 0, 0) === 0xee6956, 'Edits only');
+        control('.ge-edits').click();
+        check(pixel(control('canvas'), 1, 3) === 0xabc123, 'Hiding edits did not reverse erase');
+        control('.ge-edits').click();
+        control('.ge-mask').click();
+        check(pixel(control('canvas'), 2, 0) === 0x00ff00 && pixel(control('canvas'), 1, 3) === 0xff0000
+            && pixel(control('canvas'), 7, 1) === 0xffffff, 'Edit mask');
+        control('.ge-preview').click();
+        const mapLayer = control('.ge-map');
+        check(mapLayer && pixel(mapLayer.querySelector('canvas'), 2, 0) === 0xee6956, 'Map preview must use composite');
+        mapLayer.setPointerCapture = () => {};
+        const left = mapLayer.querySelector('canvas').style.left;
+        mapLayer.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 3, clientX: 100, clientY: 100 }));
+        mapLayer.dispatchEvent(new PointerEvent('pointermove', { pointerId: 3, clientX: 200, clientY: 100 }));
+        check(mapLayer.querySelector('canvas').style.left !== left && original.position.gridX === -30, 'Preview drag leaked into placement');
+        control('.ge-return').click();
+        check(!control('.ge-map') && !gppEditorPreviewId && control('.ge-mask').checked, 'Return to draft');
         control('.ge-save').click();
+        const review = control('.ge-sub');
+        check(review.open && original.sourceBlob === file && review.textContent.includes('2 → 4'), 'Save skipped review or wrong totals');
+        const reviewRow = hex => [...review.querySelectorAll('tbody tr')].find(tr => tr.cells[0].textContent === hex);
+        check(reviewRow('#ABC123').cells[2].textContent === '−20' && reviewRow('#EE6956').cells[3].textContent === '+4', 'Review counts');
+        control('.ge-back').click();
+        check(!control('.ge-sub') && original.sourceBlob === file, 'Back should keep editing');
+        control('.ge-save').click();
+        control('.ge-confirm').click();
         await waitFor(() => !editor() || control('.ge-error').textContent);
         check(!editor(), 'Save failed: ' + editor()?.querySelector('.ge-error').textContent);
         for (const selector of [frame, preview, '.gpc-pmo-preview-frame ']) {
@@ -125,11 +172,13 @@ export async function checkTemplateEditor() {
         } finally {
             await gppLegacyDeleteImage(other.id);
         }
-        return 'Both pencil buttons, draft tools, cancel, preview refresh, PNG and color mask reload';
+        return 'Both pencils, fills, brushes, layers, mask, draggable preview, color review, cancel and reload';
     } finally {
         window.confirm = confirm;
         if (editor()) {
             window.confirm = () => true;
+            control('.ge-return')?.click();
+            control('.ge-back')?.click();
             control('.ge-cancel').click();
             window.confirm = confirm;
         }

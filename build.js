@@ -20,6 +20,7 @@ const LEGACY_SOURCE_ORDER = [
     'src/legacy/features/ghost-plus-plus/gpp-placement.js',
     'src/legacy/features/ghost-plus-plus/gpp-scan.js',
     'src/legacy/features/ghost-plus-plus/gpp-contributions.js',
+    'src/legacy/features/ghost-plus-plus/gpp-editor-panels.js',
     'src/legacy/features/ghost-plus-plus/gpp-template-editor.js',
     'src/legacy/features/ghost-plus-plus/gpp-preview-modal.js',
     'src/legacy/features/ghost-plus-plus/gpp-palette.js',

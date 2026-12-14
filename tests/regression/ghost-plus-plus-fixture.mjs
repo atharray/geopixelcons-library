@@ -84,6 +84,7 @@ const GPP_FILES = [
     'gpp-placement.js',
     'gpp-scan.js',
     'gpp-contributions.js',
+    'gpp-editor-panels.js',
     'gpp-template-editor.js',
     'gpp-preview-modal.js',
     'gpp-palette.js',
