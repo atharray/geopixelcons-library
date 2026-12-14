@@ -205,6 +205,7 @@
     // minimum grid Y), so each band is drawn through a vertical-flip transform
     // before reading, aligning it with the template's north-first row order.
     async function gppScanRunInternal(template) {
+        const indices = template.indices;
         const core = gppCreateCore();
         const ERROR_STATE = core.constants.ERROR_STATE;
         const grid = gppReadGridConstants();
@@ -218,9 +219,7 @@
         template.palette.forEach((packed, index) => paletteLookup.set(packed, index));
 
         // Group Noise: lazily built once per (palette, groupNoise-on) and
-        // cached on the template — a template's palette never changes after
-        // construction (no in-place flip/rotate exists anymore), so this
-        // cache needs no separate invalidation. null whenever groupNoise is
+        // cached until a template edit replaces the palette. null whenever groupNoise is
         // off, which keeps compareRealityPixel's new branch byte-identical
         // to before it existed (see gpp-core.js).
         if (template.groupNoise && !template.groupNoiseData) {
@@ -264,6 +263,7 @@
 
                 try {
                     for (let bandTop = yMax; bandTop >= yMin; bandTop -= GPP_SCAN_BAND_HEIGHT) {
+                        if (template.indices !== indices) return; // edited while the scan yielded
                         const bandBottom = Math.max(yMin, bandTop - GPP_SCAN_BAND_HEIGHT + 1);
                         const bandHeight = bandTop - bandBottom + 1;
                         const localRowStart = bounds.top - bandTop;
@@ -297,6 +297,7 @@
             }
         }
 
+        if (template.indices !== indices) return;
         let total = 0, correct = 0, wrong = 0, missing = 0, unknown = 0;
         const perColour = [];
         for (let index = 0; index < template.palette.length; index++) {

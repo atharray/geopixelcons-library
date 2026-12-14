@@ -86,7 +86,15 @@
                 background: ${t2('#f1f5f9', '#292a3a')};
                 border: 1px solid ${t2('#d1d5db', '#45475a')};
             }
-            .gpp-lib-current-canvas-wrap { position: relative; max-width: 100%; }
+            .gpp-lib-current-canvas-wrap { position: relative; max-width: 100%; min-width: 50px; }
+            .gpp-lib-current-canvas-wrap canvas { margin: auto; }
+            .gpp-lib-current-canvas-wrap .gpp-edit-template {
+                display: grid; place-items: center; width: 26px; height: 26px;
+                margin-top: 3px; padding: 0; border-radius: 7px; cursor: pointer;
+                color: ${t2('#1d4ed8', '#89b4fa')}; background: ${t2('#eff6ff', '#313244')};
+                border: 1px solid ${t2('#bfdbfe', '#45475a')};
+            }
+            .gpp-lib-current-canvas-wrap .gpp-edit-template:hover { border-color: currentColor; }
             .gpp-lib-current-canvas-wrap canvas { cursor: zoom-in; }
             /* .gpp-lib-current's align-items:center is meant for the
                (narrower-than-full-width) canvas thumbnail above this, not
@@ -938,6 +946,7 @@
                 })();
             });
             canvasWrap.appendChild(unloadBtn);
+            if (!focusedTemplate.ephemeral) canvasWrap.appendChild(gppEditTemplateButton(focusedTemplate));
             current.appendChild(canvasWrap);
 
             const nameEl = document.createElement('div');

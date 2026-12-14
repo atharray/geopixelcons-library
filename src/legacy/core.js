@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.22.0';
+    const VERSION = '2.23.0';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1608,6 +1608,13 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.23.0',
+            date: '2026-12-14',
+            items: [
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Edit templates with custom brushes, fills, and a color grid with pixel counts. Click the pencil under your Ghost++ preview or in the ℹ️ window in the bottom controls. The editor opens in Pan mode. Check your edits with Mask, preview them on the map, and review color changes before saving.' },
+            ]
+        },
         {
             version: '2.22.0',
             date: '2026-12-06',

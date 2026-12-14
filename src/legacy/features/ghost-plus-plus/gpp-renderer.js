@@ -809,6 +809,8 @@
         return effectiveOpacity > 0;
     }
 
+    let gppEditorPreviewId = null;
+
     function gppRendererDraw(state) {
         state.frameRequest = 0;
         if (state.destroyed || !state.attached) return;
@@ -864,6 +866,7 @@
         // `templates` set) now also frees a template's resource the moment
         // it becomes hidden, not just skips creating one.
         const templates = gppState.templates.concat(gppState.guildTemplates)
+            .filter(t => t.id !== gppEditorPreviewId)
             .filter(t => (t.position || t.id === previewTemplateId) && gppRendererIsTemplateVisible(t, previewTemplateId))
             .slice()
             .sort((a, b) => a.order - b.order);

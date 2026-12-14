@@ -57,8 +57,15 @@
                 display: flex; align-items: center; justify-content: space-between; gap: 8px;
             }
             .gpc-preview-modal-title {
+                flex: 1; min-width: 0;
                 font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
             }
+            .gpc-preview-modal-header .gpp-edit-template {
+                flex: none; display: grid; place-items: center; width: 30px; height: 30px;
+                border: 1px solid ${t2('#bfdbfe', '#45475a')}; border-radius: 7px; cursor: pointer;
+                color: ${t2('#1d4ed8', '#89b4fa')}; background: ${t2('#eff6ff', '#313244')};
+            }
+            .gpc-preview-modal-header .gpp-edit-template:hover { border-color: currentColor; }
             .gpc-preview-modal-close-btn {
                 flex-shrink: 0; border: none; background: transparent; cursor: pointer;
                 font-size: 14px; color: ${t2('#64748b', '#a6adc8')}; padding: 2px 4px;
@@ -389,7 +396,11 @@
         closeBtn.textContent = '✖';
         closeBtn.title = 'Close';
         closeBtn.addEventListener('click', gppPreviewModalClose);
-        headerRow.append(title, closeBtn);
+        headerRow.appendChild(title);
+        if (!template.ephemeral) headerRow.appendChild(gppEditTemplateButton(template, () => {
+            if (overlay.isConnected) gppPreviewModalOpen(template);
+        }));
+        headerRow.appendChild(closeBtn);
         box.appendChild(headerRow);
 
         box.appendChild(gppPreviewModalCanvas(template));

@@ -56,6 +56,7 @@
 
 import assert from 'node:assert/strict';
 import { checkManageFolders } from './manage-folders.mjs';
+import { checkTemplateEditor } from './template-editor.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -83,6 +84,8 @@ const GPP_FILES = [
     'gpp-placement.js',
     'gpp-scan.js',
     'gpp-contributions.js',
+    'gpp-editor-panels.js',
+    'gpp-template-editor.js',
     'gpp-preview-modal.js',
     'gpp-palette.js',
     'gpp-library.js',
@@ -2102,6 +2105,7 @@ function buildDriverScript() {
     L.push('    var currentBlock = modal.querySelector(".gpp-lib-current");');
     L.push('    if (!currentBlock) throw new Error("REGRESSION: no .gpp-lib-current preview block rendered for the focused guild template");');
     L.push('    var previewCanvas = currentBlock.querySelector("canvas.gpp-lib-thumb-canvas");');
+    L.push('    if (currentBlock.querySelector(".gpp-edit-template")) throw new Error("Guild templates must be read-only");');
     L.push('    if (!previewCanvas) throw new Error("REGRESSION: no gpp-lib-thumb-canvas preview rendered for the focused guild template");');
     L.push('    if (previewCanvas.width !== stub.width || previewCanvas.height !== stub.height) throw new Error("preview canvas size (" + previewCanvas.width + "x" + previewCanvas.height + ") does not match the decoded guild template\'s own resolution (" + stub.width + "x" + stub.height + ")");');
     L.push('');
@@ -4255,6 +4259,7 @@ function buildDriverScript() {
     L.push('    return "Ghost++ frame shows a top-left ℹ️ (✕ still top-right); it opens #gpc-pmo-preview-modal with canvas, progress bar, hex textarea and Buy all, without firing the canvas full-screen overlay; ✖ closes it; PMO\'s own ℹ️ opens the same modal via its delegate; Escape closes it";');
     L.push('  });');
     L.push('');
+    L.push('  await step("template.editor", ' + checkTemplateEditor.toString() + ');');
     L.push('  await step("manage.folders", ' + checkManageFolders.toString() + ');');
     L.push('  var resultEl = document.getElementById("test-result");');
     L.push('  resultEl.dataset.status = "done";');

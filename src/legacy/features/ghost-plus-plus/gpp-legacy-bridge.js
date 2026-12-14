@@ -157,6 +157,35 @@
         });
     }
 
+    // Edits must keep the numeric key (folder, focus and placement all use it).
+    // Unlike import, never merge two library entries if their pixels match.
+    async function gppLegacyReplaceImage(template, blob, hash, templateId) {
+        const db = await gppLegacyOpenDatabase();
+        const id = template.legacySourceId;
+        const originalHash = await gppLegacyComputeFileHash(template.sourceBlob);
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(GPP_LEGACY_STORE_NAME, 'readwrite');
+            const store = tx.objectStore(GPP_LEGACY_STORE_NAME);
+            const existing = store.get(id);
+            const match = store.index('templateId').getKey(templateId);
+            match.onsuccess = () => {
+                const record = existing.result;
+                if (!record || (record.hash && record.hash !== originalHash)) {
+                    reject(new Error('This template changed elsewhere. Reload before editing it.'));
+                    return;
+                }
+                if (match.result !== undefined && match.result !== id) {
+                    reject(new Error('Another template already has these pixels. Change the drawing before saving.'));
+                    return;
+                }
+                store.put({ ...record, blob, hash, templateId, name: template.name,
+                    groupNoise: !!template.groupNoise, date: Date.now() });
+            };
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error || new Error('Could not write the template.'));
+        });
+    }
+
     function gppLegacyDeleteImage(id) {
         return gppLegacyOpenDatabase().then(db => new Promise((resolve, reject) => {
             const tx = db.transaction(GPP_LEGACY_STORE_NAME, 'readwrite');

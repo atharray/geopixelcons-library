@@ -1030,12 +1030,14 @@
     // template's own indices array, which is wasted work if repeated on
     // every resync() tick (color toggles, sort/filter changes -- none of
     // which touch the image itself). Only regenerated when the focused
-    // template's identity actually changes; the same canvas node is reused
+    // template or its pixel buffer changes; the same canvas node is reused
     // (and just re-appended, a cheap DOM op) otherwise.
     let previewCanvasTemplateId = null;
+    let previewCanvasIndices = null;
     let previewCanvasEl = null;
     function getTemplatePreviewCanvas(template) {
-        if (previewCanvasTemplateId === template.id && previewCanvasEl) return previewCanvasEl;
+        if (previewCanvasTemplateId === template.id && previewCanvasIndices === template.indices && previewCanvasEl) return previewCanvasEl;
+        previewCanvasIndices = template.indices;
         previewCanvasEl = (typeof gppLibraryRenderFullCanvas === 'function') ? gppLibraryRenderFullCanvas(template) : null;
         previewCanvasTemplateId = template.id;
         return previewCanvasEl;
@@ -3055,7 +3057,7 @@
         const manualPaletteKey = wantsManualPalette && typeof gppReadActiveColorOrder === 'function'
             ? gppReadActiveColorOrder().join(',')
             : null;
-        const sameEverything = liveState.grid && liveState.templateId === template.id && liveState.orderKey === orderKey && liveState.paletteViewMode === paletteViewMode && liveState.scanSummaryRef === scanSummaryRef && liveState.manualPalette === wantsManualPalette && liveState.manualPaletteKey === manualPaletteKey;
+        const sameEverything = liveState.grid && liveState.templateId === template.id && liveState.indices === template.indices && liveState.orderKey === orderKey && liveState.paletteViewMode === paletteViewMode && liveState.scanSummaryRef === scanSummaryRef && liveState.manualPalette === wantsManualPalette && liveState.manualPaletteKey === manualPaletteKey;
 
         if (sameEverything) {
             // The reconciliation loop below reads template.mask by palette
@@ -3087,6 +3089,7 @@
         showCompactGrid(replacement);
         liveState.grid = replacement.querySelector('.gpp-palette-grid');
         liveState.templateId = template.id;
+        liveState.indices = template.indices;
         liveState.orderKey = orderKey;
         liveState.paletteViewMode = paletteViewMode;
         liveState.scanSummaryRef = scanSummaryRef;

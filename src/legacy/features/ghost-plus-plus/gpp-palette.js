@@ -483,17 +483,19 @@
     // lazily on first hover and reused for every swatch afterward, same
     // pattern as gpp-library.js's floating hover preview.
     let gppPaletteTooltipEl = null;
-    function gppPaletteEnsureTooltipEl() {
-        if (gppPaletteTooltipEl && document.body.contains(gppPaletteTooltipEl)) return gppPaletteTooltipEl;
-        const el = document.createElement('div');
-        el.id = 'gpp-palette-tooltip';
-        document.body.appendChild(el);
-        gppPaletteTooltipEl = el;
-        return el;
+    function gppPaletteEnsureTooltipEl(host = document.body) {
+        if (!gppPaletteTooltipEl) {
+            gppPaletteTooltipEl = document.createElement('div');
+            gppPaletteTooltipEl.id = 'gpp-palette-tooltip';
+            gppPaletteTooltipEl.setAttribute('role', 'tooltip');
+        }
+        // A native modal sits in the top layer above all body-level tooltips.
+        if (gppPaletteTooltipEl.parentNode !== host) host.appendChild(gppPaletteTooltipEl);
+        return gppPaletteTooltipEl;
     }
-    function gppPaletteShowTooltip(event, hex, stats, hasProgress) {
+    function gppPaletteShowTooltip(event, hex, stats, hasProgress, host) {
         if (!gppHoverTooltipAllowed()) return;
-        const el = gppPaletteEnsureTooltipEl();
+        const el = gppPaletteEnsureTooltipEl(host);
         const hexLine = document.createElement('div');
         hexLine.className = 'gpp-palette-tooltip-hex';
         const swatchDot = document.createElement('span');
@@ -563,9 +565,10 @@
         gppInjectPaletteStyle();
         const templateKey = template ? template.id : null;
         let controller = gppPaletteControllers.get(container);
-        if (!controller || controller.templateKey !== templateKey) {
+        if (!controller || controller.templateKey !== templateKey || controller.paletteRef !== template?.palette) {
             controller = gppCreatePaletteController(container);
             controller.templateKey = templateKey;
+            controller.paletteRef = template?.palette;
             gppPaletteControllers.set(container, controller);
         }
         controller.update(template, onChange);

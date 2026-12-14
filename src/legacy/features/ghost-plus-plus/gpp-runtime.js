@@ -198,7 +198,8 @@
                     quantized: decoded.quantized,
                     poorMatchPixelCount: decoded.poorMatchPixelCount,
                     sourceBlob: image.blob,
-                    mask: state.mask ? new Uint32Array(state.mask) : core2.makeFullMask(decoded.palette.length, decoded.counts),
+                    mask: state.edit?.hash && state.edit.hash === image.hash ? new Uint32Array(state.edit.mask)
+                        : state.mask ? new Uint32Array(state.mask) : core2.makeFullMask(decoded.palette.length, decoded.counts),
                     // 'position' in state (not truthiness) distinguishes "never
                     // touched by Ghost++ yet" (fall back to the image's own
                     // decoded header) from "explicitly unset" (state.position
@@ -310,9 +311,8 @@
     // for where ephemeral templates come from and why they must never
     // reach the database: guild projects change frequently server-side and
     // are meant to be re-fetched fresh each page load, never cached here.
-    async function gppPersistTemplateState(template) {
-        if (template.ephemeral) return;
-        await gppDbPut(GPP_STATE_STORE, {
+    function gppTemplateStateRecord(template) {
+        return {
             id: template.id,
             name: template.name,
             position: template.position,
@@ -322,63 +322,37 @@
             groupNoise: !!template.groupNoise,
             order: template.order,
             mask: Array.from(template.mask),
-        });
+        };
     }
 
-    // A core-rewriting change (e.g. core.transformIndexed — no current UI
-    // caller since the flip/rotate buttons were removed, but kept as a
-    // generic building block) genuinely changes a shared-origin template's
-    // pixel content. The shared store is content-
-    // addressed (gppLegacyAddImage dedupes by hash), so writing the new
-    // pixels there is necessarily a NEW record, not an update to the old
-    // one — unlike a plain private-store template, which can just overwrite
-    // its own row in place. Re-encoding into GPP_TEMPLATE_STORE under the
-    // same id instead (the private-store path below) would silently create
-    // a stale, orphaned duplicate the next time the library reloads (both
-    // the real shared record and this leftover would carry the same id).
-    // So: write the new shared record, migrate this template's identity
-    // (id/legacySourceId) and its gppTemplates/focus bookkeeping onto it,
-    // and clean up the now-superseded old shared record.
-    async function gppPersistTemplateCore(template) {
-        if (template.ephemeral) return; // see gppPersistTemplateState's identical guard
+
+    async function gppPersistTemplateState(template) {
+        if (template.ephemeral) return;
+        await gppDbPut(GPP_STATE_STORE, gppTemplateStateRecord(template));
+    }
+
+    async function gppPersistTemplateCore(template, original = template) {
+        if (template.ephemeral) return;
+        const blob = await gppEncodeTemplateToPngBlob(template);
+        if (!blob) throw new Error('The browser could not encode this image.');
         if (typeof template.legacySourceId === 'number') {
-            const oldId = template.id;
-            const oldLegacyId = template.legacySourceId;
-            const blob = await gppEncodeTemplateToPngBlob(template);
-            const record = await gppLegacyAddImage(blob, template.name, !!template.groupNoise);
-            template.sourceBlob = blob;
-            template.id = 'legacy_' + record.id;
-            template.legacySourceId = record.id;
-            if (record.hash) {
-                gppLegacyDecodeCache.set(record.hash, {
-                    width: template.width, height: template.height, indexType: template.indexType,
-                    indices: template.indices, palette: template.palette, counts: template.counts,
-                    opaquePixelCount: template.opaquePixelCount, quantized: template.quantized,
-                    poorMatchPixelCount: template.poorMatchPixelCount, position: template.position,
-                });
-            }
-            if (record.id !== oldLegacyId) {
-                await gppRestoreTemplateFolder(template.id, undefined, oldId);
-                await Promise.all([
-                    gppLegacyDeleteImage(oldLegacyId),
-                    gppDbDelete(GPP_STATE_STORE, oldId),
-                ]);
-            }
-            // The old state row (position/mask/opacity/etc, keyed by oldId)
-            // was just deleted above — re-persist it under the new id right
-            // away rather than leaving it live only in memory until some
-            // later, unrelated action happens to save it.
-            await gppPersistTemplateState(template);
-            const idx = gppTemplates.findIndex(t => t.id === oldId);
-            if (idx !== -1) gppTemplates[idx] = template;
-            if (gppFocusedTemplateId === oldId) {
-                gppFocusedTemplateId = template.id;
-                gppSettings.focusedTemplateId = template.id;
-                gppSaveSettings();
-            }
-            return;
+            const hash = await gppLegacyComputeFileHash(blob);
+            const templateId = await gppLegacyComputeTemplateId(blob);
+            // State and shared images live in different databases. Stage the new
+            // mask alongside the old one so either image loads correctly even
+            // if the second write fails. The next state change drops the stage.
+            await gppDbPut(GPP_STATE_STORE, {
+                ...gppTemplateStateRecord(original), edit: { hash, mask: Array.from(template.mask) },
+            });
+            await gppLegacyReplaceImage(template, blob, hash, templateId);
+        } else {
+            await gppWritePrivateEdit(template, blob);
         }
-        await gppDbPut(GPP_TEMPLATE_STORE, {
+        template.sourceBlob = blob;
+    }
+
+    function gppWritePrivateEdit(template, blob) {
+        const record = {
             id: template.id,
             name: template.name,
             width: template.width,
@@ -390,7 +364,14 @@
             opaquePixelCount: template.opaquePixelCount,
             quantized: template.quantized,
             poorMatchPixelCount: template.poorMatchPixelCount,
-            sourceBlob: template.sourceBlob,
+            sourceBlob: blob,
+        };
+        return new Promise((resolve, reject) => {
+            const tx = gppDatabase.transaction([GPP_TEMPLATE_STORE, GPP_STATE_STORE], 'readwrite');
+            tx.objectStore(GPP_TEMPLATE_STORE).put(record);
+            tx.objectStore(GPP_STATE_STORE).put(gppTemplateStateRecord(template));
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error || new Error('Could not write the template.'));
         });
     }
 
