@@ -185,8 +185,24 @@
             }
             return Array.from(rows.values());
         }
+        // Colors on the edit layer: every painted pixel that differs from the
+        // original, whether or not the color already existed in the image.
+        let editCache = null, editRevision = -1;
+        function editCounts() {
+            if (editRevision === revision && editCache) return editCache;
+            const out = new Map();
+            for (let i = 0; i < pixels.length; i++) {
+                const word = pixels[i];
+                if (!word || original[i] === word) continue;
+                const rgb = rgbByWord.get(word);
+                out.set(rgb, (out.get(rgb) || 0) + 1);
+            }
+            editCache = out;
+            editRevision = revision;
+            return out;
+        }
         return {
-            rgba, image, counts, register, draw, fill, revert, finish, travel, render, summary,
+            rgba, image, counts, register, draw, fill, revert, finish, travel, render, summary, editCounts,
             get dirty() { return changed !== 0; },
             get changed() { return changed; },
             get revision() { return revision; },
@@ -283,7 +299,20 @@
             }
             #gpp-template-editor .ge-tools { gap: 5px; border-top: 1px solid var(--edge); flex-wrap: wrap; }
             #gpp-template-editor .ge-tools { position: relative; }
-            #gpp-template-editor .ge-more { padding: 0; min-width: 24px; margin-left: -4px; }
+            /* Split button: the selected tool and its options arrow read as one
+               pill, divided by a thin vertical rule. */
+            #gpp-template-editor .ge-tools .ge-split { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: 0; }
+            #gpp-template-editor .ge-more {
+                padding: 0; min-width: 26px; margin-left: -5px; font-size: 11px;
+                border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0;
+                border-color: var(--accent); color: var(--ink); background: var(--accent);
+                box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ink) 45%, transparent);
+            }
+            #gpp-template-editor .ge-more[aria-expanded=true] { background: color-mix(in srgb, var(--accent) 78%, black); }
+            #gpp-template-editor .ge-tools .ge-split:hover:not(:disabled),
+            #gpp-template-editor .ge-more:hover:not(:disabled) { outline: 0; filter: brightness(1.08); }
+            #gpp-template-editor .ge-tools .ge-split:focus-visible,
+            #gpp-template-editor .ge-more:focus-visible { outline-offset: -3px; }
             #gpp-template-editor [hidden] { display: none !important; }
             #gpp-template-editor .ge-popup {
                 position: absolute; z-index: 2; padding: 8px; border-radius: 9px;
@@ -313,12 +342,17 @@
             #gpp-template-editor .ge-use i { display: inline-block; height: 12px; width: 12px; border: 1px solid var(--edge); border-radius: 2px; }
             #gpp-template-editor .ge-use.ge-new { color: ${t2('#b45309', '#f9e2af')}; border-color: currentColor; font-weight: 700; }
             #gpp-template-editor .ge-clear-search { border: 0; }
-            #gpp-template-editor .ge-sources { display: flex; gap: 2px; }
             #gpp-template-editor .ge-source-controls { display: flex; align-items: center; gap: 8px; }
-            #gpp-template-editor .ge-empty { text-align: center; padding: 4px; color: var(--sub); }
+            #gpp-template-editor .ge-empty { padding: 2px 4px 4px; color: var(--sub); }
+            #gpp-template-editor .ge-section > summary {
+                cursor: pointer; padding: 2px 4px; font-weight: 600; font-size: 12px; user-select: none;
+                position: sticky; top: -4px; z-index: 2; background: var(--soft);
+            }
+            #gpp-template-editor .ge-section > summary .ge-n { font-weight: 400; color: var(--sub); margin-left: 4px; }
+            #gpp-template-editor .ge-section + .ge-section { margin-top: 2px; border-top: 1px solid var(--edge); }
             #gpp-template-editor .ge-swatches {
                 flex: none; margin: 0 12px 9px; padding: 4px; overflow: auto; overscroll-behavior: contain;
-                background: var(--soft); max-height: min(15dvh, 108px); scrollbar-width: thin; border-radius: 6px;
+                background: var(--soft); max-height: min(24dvh, 190px); scrollbar-width: thin; border-radius: 6px;
             }
             #gpp-template-editor .ge-strip { position: relative; }
             #gpp-template-editor .ge-strip button {
@@ -414,7 +448,7 @@
             }
             @media (max-height: 450px) {
                 #gpp-template-editor { height: 99dvh; }
-                #gpp-template-editor .ge-swatches { height: 30px; }
+                #gpp-template-editor .ge-swatches { max-height: 72px; }
                 #gpp-template-editor .ge-stats { display: none; }
                 #gpp-template-editor .ge-source-controls { width: auto; }
                 #gpp-template-editor .ge-colors { flex-wrap: nowrap; overflow-x: auto; }
@@ -461,15 +495,16 @@
                 <button class="ge-clear-search" aria-label="Clear search" hidden>×</button>
             </div>
             <div class="ge-source-controls">
-                <div class="ge-sources" role="group" aria-label="Palette source">
-                    <button class="ge-image" aria-pressed="true">Image</button>
-                    <button class="ge-owned" aria-pressed="false">Owned</button>
-                </div>
                 <select class="ge-sort" aria-label="Sort palette"></select>
             </div>
         </div>
         <div class="ge-swatches" role="group" aria-label="Palette">
-            <div class="ge-strip"></div><div class="ge-empty" hidden></div>
+            <details class="ge-section" data-key="image"><summary>Image palette<span class="ge-n"></span></summary>
+                <div class="ge-strip"></div><div class="ge-empty" hidden></div></details>
+            <details class="ge-section" data-key="owned"><summary>Owned palette<span class="ge-n"></span></summary>
+                <div class="ge-strip"></div><div class="ge-empty" hidden></div></details>
+            <details class="ge-section" data-key="edits"><summary>New / edited colors<span class="ge-n"></span></summary>
+                <div class="ge-strip"></div><div class="ge-empty" hidden></div></details>
         </div>
         <div class="ge-row ge-footer">
             <button class="ge-preview">Canvas preview</button>
@@ -585,7 +620,10 @@
         function selectTool(key) {
             tool = key;
             hideOptions();
-            for (const btn of tools) btn.setAttribute('aria-pressed', String(btn.dataset.tool === key));
+            for (const btn of tools) {
+                btn.setAttribute('aria-pressed', String(btn.dataset.tool === key));
+                btn.classList.toggle('ge-split', btn.dataset.tool === key && (key === 'pencil' || key === 'rectangle'));
+            }
             for (const btn of dialog.querySelectorAll('.ge-more')) btn.hidden = btn.dataset.for !== key;
             canvas.style.cursor = key === 'pan' || mode() === 'original' ? 'grab' : 'crosshair';
         }

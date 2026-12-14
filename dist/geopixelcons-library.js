@@ -11378,18 +11378,20 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     ];
     function gppEditorPalette(get, core, draft, choose) {
         const dialog = get('.ge-swatches').closest('dialog');
-        const view = get('.ge-swatches'), strip = get('.ge-strip'), empty = get('.ge-empty');
+        const view = get('.ge-swatches');
         const search = get('.ge-search input'), use = get('.ge-use'), clear = get('.ge-clear-search');
-        const sort = get('.ge-sort'), imageBtn = get('.ge-image'), ownedBtn = get('.ge-owned');
+        const sort = get('.ge-sort');
         const remember = (key, value) => { try { localStorage.setItem('gpp.editor.' + key, value); } catch (_) {} };
         const recall = key => { try { return localStorage.getItem('gpp.editor.' + key); } catch (_) { return null; } };
         for (const option of GPP_EDITOR_SORTS) sort.add(new Option(option.text, option.value));
         sort.value = GPP_EDITOR_SORTS.some(o => o.value === recall('paletteSort')) ? recall('paletteSort') : 'default';
-        let source = recall('paletteSource') === 'owned' ? 'owned' : 'image';
-        let selected = null, colors = [], hits = new Set(), signature, listVersion = 0;
         if (typeof gppInjectPaletteStyle === 'function') gppInjectPaletteStyle();
+        let selected = null, hits = new Set(), version = 0, ownedCache = null;
 
+        const count = rgb => draft.counts.get(rgb) || 0;
+        const hexOf = rgb => core.packedToHex(rgb);
         function owned() {
+            if (ownedCache) return ownedCache;
             const out = [], seen = new Set();
             for (const row of gppReadGamePalette()) {
                 const rgb = core.hexToPacked(row?.hex);
@@ -11397,10 +11399,38 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 seen.add(rgb);
                 out.push(rgb);
             }
-            return out;
+            return (ownedCache = out);
         }
-        const count = rgb => draft.counts.get(rgb) || 0;
-        const hexOf = rgb => core.packedToHex(rgb);
+        // Image and Owned report pixels in the composite; New / edited
+        // reports pixels of that color on the edit layer.
+        const defaults = { image: true, owned: false, edits: true };
+        const sections = Array.from(view.querySelectorAll('.ge-section'), el => {
+            const key = el.dataset.key;
+            const stored = recall('section.' + key);
+            el.open = stored === null ? defaults[key] : stored === '1';
+            const section = {
+                key, el, strip: el.querySelector('.ge-strip'), empty: el.querySelector('.ge-empty'),
+                label: el.querySelector('.ge-n'), colors: [], signature: null,
+                pixels: key === 'edits' ? rgb => draft.editCounts().get(rgb) || 0 : count,
+                base() {
+                    if (key === 'owned') return owned().slice();
+                    if (key === 'edits') return Array.from(draft.editCounts().keys());
+                    return Array.from(draft.counts.keys()).filter(rgb => count(rgb) > 0);
+                },
+                note: {
+                    image: 'The image has no pixels yet.',
+                    owned: 'No owned colors found.',
+                    edits: 'Nothing painted yet.',
+                }[key],
+            };
+            el.addEventListener('toggle', () => {
+                remember('section.' + key, el.open ? '1' : '0');
+                section.signature = null;
+                render();
+            });
+            return section;
+        });
+
         function terms() {
             return search.value.split(/[\s,]+/).map(t => t.toUpperCase()).filter(Boolean);
         }
@@ -11433,50 +11463,63 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             use.setAttribute('aria-label', use.title);
         }
         function rebuild() {
-            const base = source === 'owned' ? owned() : Array.from(draft.counts.keys()).filter(rgb => count(rgb) > 0);
             const list = terms();
             hits = new Set();
-            if (list.length) {
-                for (const rgb of base) {
-                    const hex = hexOf(rgb).slice(1);
-                    if (list.some(term => hex.includes(term))) hits.add(rgb);
-                }
-            }
-            const top = hits.size > 0;
             const order = sort.value;
-            base.sort((a, b) => {
-                if (top) {
-                    const ha = hits.has(a), hb = hits.has(b);
-                    if (ha !== hb) return ha ? -1 : 1;
+            for (const section of sections) {
+                const base = section.base(), n = section.pixels;
+                const local = new Set();
+                if (list.length) {
+                    for (const rgb of base) {
+                        const hex = hexOf(rgb).slice(1);
+                        if (list.some(term => hex.includes(term))) { local.add(rgb); hits.add(rgb); }
+                    }
                 }
-                switch (order) {
-                    case 'leastUsed': return (count(a) - count(b)) || a - b;
-                    case 'byColor': return a - b;
-                    case 'byColorRev': return b - a;
-                    default: return (count(b) - count(a)) || a - b;
-                }
-            });
-            colors = base;
-            listVersion++;
-            empty.hidden = colors.length > 0;
-            empty.textContent = source === 'owned' ? 'No owned colors found.' : 'The image has no pixels yet.';
+                base.sort((a, b) => {
+                    if (local.size) {
+                        const ha = local.has(a), hb = local.has(b);
+                        if (ha !== hb) return ha ? -1 : 1;
+                    }
+                    switch (order) {
+                        case 'leastUsed': return (n(a) - n(b)) || a - b;
+                        case 'byColor': return a - b;
+                        case 'byColorRev': return b - a;
+                        default: return (n(b) - n(a)) || a - b;
+                    }
+                });
+                section.colors = base;
+                section.signature = null;
+                section.label.textContent = '(' + base.length.toLocaleString() + (local.size ? ', ' + local.size + ' found' : '') + ')';
+                section.empty.hidden = base.length > 0;
+                section.empty.textContent = section.note;
+            }
+            version++;
             syncSearchControls();
-            if (top) view.scrollTop = 0;
         }
-        function describe(rgb) {
-            const n = count(rgb);
-            return hexOf(rgb) + ' · ' + n.toLocaleString() + (n === 1 ? ' pixel' : ' pixels');
+        function describe(section, rgb) {
+            const n = section.pixels(rgb);
+            return hexOf(rgb) + ' · ' + n.toLocaleString() + (n === 1 ? ' pixel' : ' pixels')
+                + (section.key === 'edits' ? ' painted' : '');
         }
-        function hideTip() { gppPaletteHideTooltip(); }
-        function render() {
+        const hideTip = () => gppPaletteHideTooltip();
+        function renderSection(section, box) {
+            const { strip, colors } = section;
             const columns = Math.max(1, Math.floor(strip.clientWidth / 20));
-            const rows = Math.ceil(colors.length / columns);
-            strip.style.height = rows * 20 + 'px';
-            const first = Math.max(0, Math.floor(view.scrollTop / 20) - 1) * columns;
-            const end = Math.min(colors.length, first + (Math.ceil(view.clientHeight / 20) + 3) * columns);
-            const key = [first, end, columns, listVersion].join('/');
-            if (signature !== key) {
-                signature = key;
+            strip.style.height = Math.ceil(colors.length / columns) * 20 + 'px';
+            if (!section.el.open) {
+                if (strip.firstChild) strip.replaceChildren();
+                section.signature = null;
+                return;
+            }
+            // Draw only the rows that intersect the scroll viewport.
+            const top = strip.getBoundingClientRect().top;
+            const firstRow = Math.max(0, Math.floor((box.top - top) / 20) - 1);
+            const lastRow = Math.ceil((box.bottom - top) / 20) + 1;
+            const first = Math.min(colors.length, firstRow * columns);
+            const end = Math.max(first, Math.min(colors.length, lastRow * columns));
+            const key = [first, end, columns, version].join('/');
+            if (section.signature !== key) {
+                section.signature = key;
                 hideTip();
                 strip.replaceChildren();
                 for (let i = first; i < end; i++) {
@@ -11486,7 +11529,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                     btn.style.background = hexOf(rgb);
                     btn.style.left = (i % columns) * 20 + 'px';
                     btn.style.top = Math.floor(i / columns) * 20 + 'px';
-                    btn.onmouseenter = e => gppPaletteShowTooltip(e, hexOf(rgb), { total: count(rgb) }, false, dialog);
+                    btn.onmouseenter = e => gppPaletteShowTooltip(e, hexOf(rgb), { total: section.pixels(rgb) }, false, dialog);
                     btn.onmousemove = gppPaletteMoveTooltip;
                     btn.onmouseleave = hideTip;
                     btn.onclick = () => choose(rgb);
@@ -11495,37 +11538,40 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             }
             for (const btn of strip.children) {
                 const rgb = Number(btn.dataset.rgb);
-                btn.setAttribute('aria-label', describe(rgb));
+                btn.setAttribute('aria-label', describe(section, rgb));
                 btn.setAttribute('aria-pressed', String(rgb === selected));
                 btn.classList.toggle('ge-hit', hits.has(rgb));
             }
         }
-        function setSource(next) {
-            source = next;
-            remember('paletteSource', next);
-            imageBtn.setAttribute('aria-pressed', String(next === 'image'));
-            ownedBtn.setAttribute('aria-pressed', String(next === 'owned'));
-            view.scrollTop = 0;
-            rebuild();
-            render();
+        function render() {
+            const box = view.getBoundingClientRect();
+            for (const section of sections) renderSection(section, box);
         }
-        imageBtn.onclick = () => setSource('image');
-        ownedBtn.onclick = () => setSource('owned');
-        sort.onchange = () => { remember('paletteSort', sort.value); rebuild(); render(); };
-        search.oninput = () => { clean(); rebuild(); render(); };
-        clear.onclick = () => { search.value = ''; rebuild(); render(); search.focus(); };
+        function update() { rebuild(); render(); }
+        sort.onchange = () => { remember('paletteSort', sort.value); update(); };
+        search.oninput = () => {
+            clean();
+            update();
+            // Bring the first hit into view, opening its section if needed.
+            const target = hits.size && sections.find(s => s.colors.length && hits.has(s.colors[0]));
+            if (target) {
+                if (!target.el.open) target.el.open = true;
+                view.scrollTop += target.el.getBoundingClientRect().top - view.getBoundingClientRect().top;
+            }
+        };
+        clear.onclick = () => { search.value = ''; update(); search.focus(); };
         use.onclick = () => useSearch();
         function useSearch() {
             const rgb = candidate();
             if (rgb !== null) choose(rgb);
         }
         const observer = new ResizeObserver(render);
-        observer.observe(strip);
+        observer.observe(view);
         view.onscroll = () => { hideTip(); render(); };
-        setSource(source);
+        update();
         return {
             select(rgb) { selected = rgb; render(); },
-            refresh() { rebuild(); render(); },
+            refresh: update,
             useSearch,
             disconnect() { observer.disconnect(); hideTip(); },
         };
@@ -11966,8 +12012,24 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             }
             return Array.from(rows.values());
         }
+        // Colors on the edit layer: every painted pixel that differs from the
+        // original, whether or not the color already existed in the image.
+        let editCache = null, editRevision = -1;
+        function editCounts() {
+            if (editRevision === revision && editCache) return editCache;
+            const out = new Map();
+            for (let i = 0; i < pixels.length; i++) {
+                const word = pixels[i];
+                if (!word || original[i] === word) continue;
+                const rgb = rgbByWord.get(word);
+                out.set(rgb, (out.get(rgb) || 0) + 1);
+            }
+            editCache = out;
+            editRevision = revision;
+            return out;
+        }
         return {
-            rgba, image, counts, register, draw, fill, revert, finish, travel, render, summary,
+            rgba, image, counts, register, draw, fill, revert, finish, travel, render, summary, editCounts,
             get dirty() { return changed !== 0; },
             get changed() { return changed; },
             get revision() { return revision; },
@@ -12064,7 +12126,20 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             }
             #gpp-template-editor .ge-tools { gap: 5px; border-top: 1px solid var(--edge); flex-wrap: wrap; }
             #gpp-template-editor .ge-tools { position: relative; }
-            #gpp-template-editor .ge-more { padding: 0; min-width: 24px; margin-left: -4px; }
+            /* Split button: the selected tool and its options arrow read as one
+               pill, divided by a thin vertical rule. */
+            #gpp-template-editor .ge-tools .ge-split { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right: 0; }
+            #gpp-template-editor .ge-more {
+                padding: 0; min-width: 26px; margin-left: -5px; font-size: 11px;
+                border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0;
+                border-color: var(--accent); color: var(--ink); background: var(--accent);
+                box-shadow: inset 1px 0 0 color-mix(in srgb, var(--ink) 45%, transparent);
+            }
+            #gpp-template-editor .ge-more[aria-expanded=true] { background: color-mix(in srgb, var(--accent) 78%, black); }
+            #gpp-template-editor .ge-tools .ge-split:hover:not(:disabled),
+            #gpp-template-editor .ge-more:hover:not(:disabled) { outline: 0; filter: brightness(1.08); }
+            #gpp-template-editor .ge-tools .ge-split:focus-visible,
+            #gpp-template-editor .ge-more:focus-visible { outline-offset: -3px; }
             #gpp-template-editor [hidden] { display: none !important; }
             #gpp-template-editor .ge-popup {
                 position: absolute; z-index: 2; padding: 8px; border-radius: 9px;
@@ -12094,12 +12169,17 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             #gpp-template-editor .ge-use i { display: inline-block; height: 12px; width: 12px; border: 1px solid var(--edge); border-radius: 2px; }
             #gpp-template-editor .ge-use.ge-new { color: ${t2('#b45309', '#f9e2af')}; border-color: currentColor; font-weight: 700; }
             #gpp-template-editor .ge-clear-search { border: 0; }
-            #gpp-template-editor .ge-sources { display: flex; gap: 2px; }
             #gpp-template-editor .ge-source-controls { display: flex; align-items: center; gap: 8px; }
-            #gpp-template-editor .ge-empty { text-align: center; padding: 4px; color: var(--sub); }
+            #gpp-template-editor .ge-empty { padding: 2px 4px 4px; color: var(--sub); }
+            #gpp-template-editor .ge-section > summary {
+                cursor: pointer; padding: 2px 4px; font-weight: 600; font-size: 12px; user-select: none;
+                position: sticky; top: -4px; z-index: 2; background: var(--soft);
+            }
+            #gpp-template-editor .ge-section > summary .ge-n { font-weight: 400; color: var(--sub); margin-left: 4px; }
+            #gpp-template-editor .ge-section + .ge-section { margin-top: 2px; border-top: 1px solid var(--edge); }
             #gpp-template-editor .ge-swatches {
                 flex: none; margin: 0 12px 9px; padding: 4px; overflow: auto; overscroll-behavior: contain;
-                background: var(--soft); max-height: min(15dvh, 108px); scrollbar-width: thin; border-radius: 6px;
+                background: var(--soft); max-height: min(24dvh, 190px); scrollbar-width: thin; border-radius: 6px;
             }
             #gpp-template-editor .ge-strip { position: relative; }
             #gpp-template-editor .ge-strip button {
@@ -12195,7 +12275,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             }
             @media (max-height: 450px) {
                 #gpp-template-editor { height: 99dvh; }
-                #gpp-template-editor .ge-swatches { height: 30px; }
+                #gpp-template-editor .ge-swatches { max-height: 72px; }
                 #gpp-template-editor .ge-stats { display: none; }
                 #gpp-template-editor .ge-source-controls { width: auto; }
                 #gpp-template-editor .ge-colors { flex-wrap: nowrap; overflow-x: auto; }
@@ -12242,15 +12322,16 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 <button class="ge-clear-search" aria-label="Clear search" hidden>×</button>
             </div>
             <div class="ge-source-controls">
-                <div class="ge-sources" role="group" aria-label="Palette source">
-                    <button class="ge-image" aria-pressed="true">Image</button>
-                    <button class="ge-owned" aria-pressed="false">Owned</button>
-                </div>
                 <select class="ge-sort" aria-label="Sort palette"></select>
             </div>
         </div>
         <div class="ge-swatches" role="group" aria-label="Palette">
-            <div class="ge-strip"></div><div class="ge-empty" hidden></div>
+            <details class="ge-section" data-key="image"><summary>Image palette<span class="ge-n"></span></summary>
+                <div class="ge-strip"></div><div class="ge-empty" hidden></div></details>
+            <details class="ge-section" data-key="owned"><summary>Owned palette<span class="ge-n"></span></summary>
+                <div class="ge-strip"></div><div class="ge-empty" hidden></div></details>
+            <details class="ge-section" data-key="edits"><summary>New / edited colors<span class="ge-n"></span></summary>
+                <div class="ge-strip"></div><div class="ge-empty" hidden></div></details>
         </div>
         <div class="ge-row ge-footer">
             <button class="ge-preview">Canvas preview</button>
@@ -12366,7 +12447,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         function selectTool(key) {
             tool = key;
             hideOptions();
-            for (const btn of tools) btn.setAttribute('aria-pressed', String(btn.dataset.tool === key));
+            for (const btn of tools) {
+                btn.setAttribute('aria-pressed', String(btn.dataset.tool === key));
+                btn.classList.toggle('ge-split', btn.dataset.tool === key && (key === 'pencil' || key === 'rectangle'));
+            }
             for (const btn of dialog.querySelectorAll('.ge-more')) btn.hidden = btn.dataset.for !== key;
             canvas.style.cursor = key === 'pan' || mode() === 'original' ? 'grab' : 'crosshair';
         }

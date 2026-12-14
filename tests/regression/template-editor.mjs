@@ -49,7 +49,18 @@ export async function checkTemplateEditor() {
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     }
     const paint = () => control('.ge-ink output').textContent;
-    const swatch = rgb => control('[data-rgb="' + rgb + '"]');
+    const section = key => control('.ge-section[data-key="' + key + '"]');
+    // Grids draw only visible rows, so bring the section into view first.
+    function swatch(rgb, key = 'image') {
+        const view = control('.ge-swatches');
+        view.scrollTop += section(key).getBoundingClientRect().top - view.getBoundingClientRect().top;
+        view.dispatchEvent(new Event('scroll'));
+        return section(key).querySelector('[data-rgb="' + rgb + '"]');
+    }
+    function expand(key, open) {
+        section(key).open = open;
+        section(key).dispatchEvent(new Event('toggle'));
+    }
     function pixel(canvas, x, y) {
         const [r, g, b, a] = canvas.getContext('2d').getImageData(x, y, 1, 1).data;
         return a ? core.packRgb(r, g, b) : null;
@@ -65,7 +76,8 @@ export async function checkTemplateEditor() {
         const search = control('.ge-search input');
         search.value = '#ab c1';
         search.dispatchEvent(new Event('input'));
-        check(search.value === 'AB C1' && control('.ge-strip').firstChild.dataset.rgb === String(0xabc123)
+        expand('image', true);
+        check(search.value === 'AB C1' && section('image').querySelector('.ge-strip').firstChild.dataset.rgb === String(0xabc123)
             && swatch(0xabc123).classList.contains('ge-hit') && control('.ge-use').hidden, 'Search strips # and bubbles hits');
         search.value = 'e35132';
         search.dispatchEvent(new Event('input'));
@@ -76,13 +88,15 @@ export async function checkTemplateEditor() {
         control('.ge-sort').value = 'leastUsed';
         control('.ge-sort').dispatchEvent(new Event('change'));
         control('.ge-clear-search').click();
-        check(!search.value && control('.ge-strip').firstChild.dataset.rgb === String(0x703080), 'Least used sort');
+        check(!search.value && section('image').querySelector('.ge-strip').firstChild.dataset.rgb === String(0x703080), 'Least used sort');
         control('.ge-sort').value = 'default';
         control('.ge-sort').dispatchEvent(new Event('change'));
-        control('.ge-owned').click();
-        check(swatch(0xff0000) && !swatch(0x703080), 'Owned colors palette');
-        control('.ge-image').click();
-        check(!swatch(0xff0000) && swatch(0x703080), 'Image palette');
+        expand('owned', true);
+        check(swatch(0xff0000, 'owned') && !swatch(0x703080, 'owned') && !swatch(0xff0000), 'Owned colors palette');
+        expand('owned', false);
+        check(!swatch(0xff0000, 'owned'), 'Collapsed section still drew swatches');
+        expand('edits', true);
+        check(!section('edits').querySelector('.ge-empty').hidden, 'Edits section should start empty');
         swatch(0x703080).dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
         swatch(0x703080).dispatchEvent(new MouseEvent('mouseenter', { clientX: 50, clientY: 50 }));
         const tip = editor().querySelector('#gpp-palette-tooltip');
@@ -141,6 +155,14 @@ export async function checkTemplateEditor() {
         check(pixel(control('canvas'), 2, 0) === 0xee6956, 'Pencil left gaps');
         check(swatch(0xee6956).getAttribute('aria-label').includes('4 pixels'), 'New color count');
         check(swatch(0xabc123).getAttribute('aria-label').includes('20 pixels'), 'Old color count');
+        // The edit layer lists every painted color, including existing ones.
+        check(swatch(0xee6956, 'edits').getAttribute('aria-label').includes('4 pixels painted')
+            && swatch(0x0055fa, 'edits') && !swatch(0xabc123, 'edits') && !swatch(0x703080, 'edits'), 'Edits section colors');
+        color('#703080');
+        stroke('pencil', 8, 4);
+        check(swatch(0x703080, 'edits')?.getAttribute('aria-label').includes('1 pixel painted'), 'Existing color missing from edits');
+        control('.ge-undo').click();
+        check(!swatch(0x703080, 'edits'), 'Undo left color in edits');
         control('.ge-original').click();
         check(pixel(control('canvas'), 7, 1) === null && pixel(control('canvas'), 0, 0) === 0xee6956, 'Edits only');
         control('.ge-edits').click();
