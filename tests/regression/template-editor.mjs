@@ -72,7 +72,33 @@ export async function checkTemplateEditor() {
         edit.click();
         check(editor()?.open && !q('#gpp-lib-fullview-overlay'), 'Editor did not open independently');
         check(control('canvas').getBoundingClientRect().height > 0, 'Editor canvas collapsed');
+        const canvas = control('canvas');
+        const zoom = () => Number.parseFloat(control('.ge-zoom').textContent);
+        control('.ge-out').click();
+        const before = zoom();
         control('.ge-in').click();
+        check(zoom() > before && zoom() < before * 1.2, 'Zoom step too coarse');
+        canvas.setPointerCapture = () => {};
+        function touch(type, id, x) {
+            const rect = control('.ge-view').getBoundingClientRect();
+            canvas.dispatchEvent(new PointerEvent('pointer' + type, {
+                pointerId: id, pointerType: 'touch', bubbles: true,
+                clientX: rect.left + rect.width / 2 + x, clientY: rect.top + rect.height / 2,
+            }));
+        }
+        control('[data-tool="eraser"]').click();
+        const startZoom = zoom();
+        touch('down', 11, -20);
+        touch('down', 12, 20);
+        touch('move', 11, -10);
+        touch('move', 12, 10);
+        check(Math.abs(zoom() - startZoom / 2) <= 1, 'Pinch did not scale continuously');
+        touch('up', 12, 10);
+        touch('move', 11, 20);
+        touch('up', 11, 20);
+        check(control('.ge-undo').disabled && pixel(canvas, 4, 2) === 0x703080, 'Pinch modified the draft');
+        control('.ge-fit').click();
+        control('[data-tool="pencil"]').click();
         const search = control('.ge-search input');
         const initialPaint = paint();
         search.value = '#ab c1';

@@ -365,6 +365,7 @@
                 z-index: 1; transform: scale(1.35); outline: 1px solid var(--panel); outline-offset: -1px;
             }
             #gpp-template-editor .ge-view {
+                touch-action: none;
                 min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; display: flex;
                 background: ${t2('#e3e9f2', '#141421')}; border-block: 1px solid var(--edge);
             }
@@ -513,6 +514,46 @@
             <button style="margin-left:auto" class="ge-cancel">Cancel</button>
             <button class="ge-save">Save changes</button>
         </div>`;
+    }
+
+    // Six steps per doubling. Small trackpad deltas give finer control.
+    const GPP_EDITOR_STEP = 1 / 6;
+    function gppEditorWheelStep(event) {
+        const units = event.deltaMode === 1 ? 3 : event.deltaMode === 2 ? 1 : 100;
+        return -Math.max(-1, Math.min(1, event.deltaY / units)) * GPP_EDITOR_STEP;
+    }
+
+    // Once a second finger lands, consume all input until both lift.
+    function gppEditorGestures(surface, capture, start, change) {
+        const fingers = new Map();
+        let navigating = false, distance;
+        function handle(e) {
+            if (e.pointerType !== 'touch') return;
+            const id = e.pointerId;
+            if (e.type === 'pointerdown') {
+                if (e.target.closest('.ge-map-bar')) return;
+                capture.setPointerCapture(id);
+                fingers.set(id, e);
+                if (fingers.size === 2) navigating = true;
+            } else if (!fingers.has(id)) return;
+            else if (e.type === 'pointermove') fingers.set(id, e);
+            else fingers.delete(id);
+            if (!navigating) return;
+            e.stopImmediatePropagation();
+            if (e.cancelable) e.preventDefault();
+            if (!fingers.size) navigating = false;
+            if (fingers.size !== 2) return;
+            const [a, b] = fingers.values();
+            const x = (a.clientX + b.clientX) / 2, y = (a.clientY + b.clientY) / 2;
+            const span = Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+            if (e.type !== 'pointermove') {
+                distance = span;
+                start(x, y);
+            } else change(x, y, span / distance);
+        }
+        for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) {
+            surface.addEventListener(type, handle, true);
+        }
     }
 
     function gppOpenTemplateEditor(template, onSaved) {
@@ -676,13 +717,13 @@
         choose(template.palette[0] ?? 0);
         picker.oninput = () => choose(core.hexToPacked(picker.value));
 
-        function scale(next, clientX, clientY) {
+        function scale(next, clientX, clientY, anchor) {
             if (stroke) return;
             const bounds = view.getBoundingClientRect();
             const old = sheet.getBoundingClientRect();
             const x = clientX ?? bounds.left + view.clientWidth / 2;
             const y = clientY ?? bounds.top + view.clientHeight / 2;
-            const px = (x - old.left) / zoom, py = (y - old.top) / zoom;
+            const px = anchor?.px ?? (x - old.left) / zoom, py = anchor?.py ?? (y - old.top) / zoom;
             zoom = Math.min(96, Math.max(Math.min(0.125, view.clientWidth / width, view.clientHeight / height), next));
             sheet.style.width = width * zoom + 'px';
             sheet.style.height = height * zoom + 'px';
@@ -695,10 +736,10 @@
         }
         function fit() {
             const ratio = Math.min((view.clientWidth - 16) / width, (view.clientHeight - 16) / height);
-            scale(ratio >= 1 ? Math.floor(ratio) : ratio);
+            scale(ratio);
         }
-        get('.ge-in').onclick = () => scale(zoom * 2);
-        get('.ge-out').onclick = () => scale(zoom / 2);
+        get('.ge-in').onclick = () => scale(zoom * 2 ** GPP_EDITOR_STEP);
+        get('.ge-out').onclick = () => scale(zoom / 2 ** GPP_EDITOR_STEP);
         get('.ge-fit').onclick = fit;
         grid.onclick = () => {
             grid.setAttribute('aria-pressed', String(grid.getAttribute('aria-pressed') !== 'true'));
@@ -707,7 +748,7 @@
         view.addEventListener('wheel', event => {
             event.preventDefault();
             event.stopPropagation();
-            scale(zoom * (event.deltaY < 0 ? 2 : 0.5), event.clientX, event.clientY);
+            scale(zoom * 2 ** gppEditorWheelStep(event), event.clientX, event.clientY);
         }, { passive: false });
 
         function point(event) {
@@ -722,6 +763,7 @@
             get('.ge-coords').textContent = 'X ' + p.x + '  Y ' + p.y;
             if (stroke?.id !== event.pointerId) return;
             const { key, start, last, color } = stroke;
+            if (key === 'fill' || key === 'picker') return;
             if (key === 'pan') {
                 view.scrollLeft = stroke.left + stroke.x - event.clientX;
                 view.scrollTop = stroke.top + stroke.y - event.clientY;
@@ -734,6 +776,16 @@
             draft.render(ctx, mode());
         }
 
+        let anchor;
+        gppEditorGestures(view, canvas, (x, y) => {
+            if (stroke) {
+                stroke = null;
+                draft.revert();
+                refresh();
+            }
+            const rect = canvas.getBoundingClientRect();
+            anchor = { px: (x - rect.left) / zoom, py: (y - rect.top) / zoom, zoom };
+        }, (x, y, ratio) => scale(anchor.zoom * ratio, x, y, anchor));
         view.oncontextmenu = event => event.preventDefault();
         view.onpointerdown = event => {
             if (saving || stroke || ![0, 1, 2].includes(event.button)) return;
@@ -742,19 +794,7 @@
             error.textContent = '';
             const p = point(event);
             const key = event.button !== 0 || mode() === 'original' ? 'pan' : tool;
-            if (key === 'picker') {
-                const i = 4 * (p.y * width + p.x);
-                if (!draft.rgba[i + 3]) selectTool('eraser');
-                else choose(core.packRgb(draft.rgba[i], draft.rgba[i + 1], draft.rgba[i + 2]));
-                return;
-            }
             const color = key === 'eraser' ? 0 : draft.register(core.hexToPacked(picker.value));
-            if (key === 'fill') {
-                draft.fill(p.x, p.y, color);
-                draft.finish();
-                refresh();
-                return;
-            }
             canvas.setPointerCapture(event.pointerId);
             stroke = {
                 id: event.pointerId, key, color, start: p, last: p,
@@ -765,7 +805,14 @@
         view.onpointermove = move;
         view.onpointerup = event => {
             if (stroke?.id !== event.pointerId) return;
-            move(event);
+            // Defer single-tap tools until the gesture is known.
+            const { key, start, color } = stroke;
+            if (key === 'picker') {
+                const i = 4 * (start.y * width + start.x);
+                if (!draft.rgba[i + 3]) selectTool('eraser');
+                else choose(core.packRgb(draft.rgba[i], draft.rgba[i + 1], draft.rgba[i + 2]));
+            } else if (key === 'fill') draft.fill(start.x, start.y, color);
+            else move(event);
             stroke = null;
             draft.finish();
             refresh();

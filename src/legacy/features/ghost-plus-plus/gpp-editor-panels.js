@@ -411,6 +411,21 @@
             project();
         }
         let drag;
+        let pinch;
+        gppEditorGestures(layer, layer, (x, y) => {
+            drag = null;
+            layer.style.cursor = '';
+            const box = bounds();
+            pinch = { zoom: map.getZoom(), location: map.unproject([x - box.left, y - box.top]) };
+        }, (x, y, ratio) => {
+            // Keep the map point under the midpoint, leaving preview.position alone.
+            zoom(pinch.zoom + Math.log2(ratio) - map.getZoom());
+            const box = bounds(), point = map.project(pinch.location);
+            const center = map.unproject([box.width / 2 + point.x - (x - box.left),
+                box.height / 2 + point.y - (y - box.top)]);
+            map.jumpTo({ center });
+            project();
+        });
         layer.oncontextmenu = e => e.preventDefault();
         layer.onpointerdown = e => {
             if (e.target !== layer || drag) return;
@@ -434,9 +449,9 @@
             drag = null;
             layer.style.cursor = '';
         };
-        layer.onwheel = e => { e.preventDefault(); if (!drag) zoom(e.deltaY < 0 ? 1 : -1); };
-        layer.querySelector('.ge-minus').onclick = () => zoom(-1);
-        layer.querySelector('.ge-plus').onclick = () => zoom(1);
+        layer.onwheel = e => { e.preventDefault(); if (!drag) zoom(gppEditorWheelStep(e)); };
+        layer.querySelector('.ge-minus').onclick = () => zoom(-GPP_EDITOR_STEP);
+        layer.querySelector('.ge-plus').onclick = () => zoom(GPP_EDITOR_STEP);
         layer.querySelector('.ge-center').onclick = () => { preview.position = centered(); project(); };
         layer.querySelector('.ge-return').onclick = exit;
         function restore() {
