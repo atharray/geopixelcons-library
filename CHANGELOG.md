@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.23.0](https://github.com/atharray/geopixelcons-library/compare/v2.22.0...v2.23.0) (2026-12-14)
+
+
+### Features
+
+* edit Ghost++ templates from the library and painting preview ([#111](https://github.com/atharray/geopixelcons-library/issues/111)) ([4b34ab8](https://github.com/atharray/geopixelcons-library/commit/4b34ab83204b8448b70626963dfc7c1447314ddc))
+
 ## [2.22.0](https://github.com/atharray/geopixelcons-library/compare/v2.21.1...v2.22.0) (2026-12-11)
 
 
