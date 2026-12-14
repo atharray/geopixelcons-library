@@ -179,13 +179,19 @@
             const box = view.getBoundingClientRect();
             for (const section of sections) renderSection(section, box);
         }
-        function update() { rebuild(); render(); }
+        let renderedRevision;
+        function update() {
+            rebuild();
+            renderedRevision = draft.revision;
+            render();
+        }
         sort.onchange = () => { remember('paletteSort', sort.value); update(); };
         search.oninput = () => {
             clean();
             update();
-            // Bring the first hit into view, opening its section if needed.
-            const target = hits.size && sections.find(s => s.colors.length && hits.has(s.colors[0]));
+            // Respect the visible palettes if a color occurs in several.
+            const matches = sections.filter(s => hits.has(s.colors[0]));
+            const target = matches.find(s => s.el.open) || matches[0];
             if (target) {
                 if (!target.el.open) target.el.open = true;
                 view.scrollTop += target.el.getBoundingClientRect().top - view.getBoundingClientRect().top;
@@ -203,9 +209,18 @@
         update();
         return {
             select(rgb) { selected = rgb; render(); },
-            refresh: update,
+            refresh() {
+                // Pan and resize do not change the colors or their sort order.
+                if (draft.revision !== renderedRevision) update();
+                else render();
+            },
             useSearch,
-            disconnect() { observer.disconnect(); hideTip(); },
+            disconnect() {
+                observer.disconnect();
+                hideTip();
+                // The shared tooltip must not keep a closed dialog and its pixel buffers alive.
+                if (dialog.querySelector('#gpp-palette-tooltip')) gppPaletteEnsureTooltipEl();
+            },
         };
     }
 

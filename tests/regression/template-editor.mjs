@@ -74,6 +74,7 @@ export async function checkTemplateEditor() {
         check(control('canvas').getBoundingClientRect().height > 0, 'Editor canvas collapsed');
         control('.ge-in').click();
         const search = control('.ge-search input');
+        const initialPaint = paint();
         search.value = '#ab c1';
         search.dispatchEvent(new Event('input'));
         expand('image', true);
@@ -82,6 +83,7 @@ export async function checkTemplateEditor() {
         search.value = 'e35132';
         search.dispatchEvent(new Event('input'));
         check(!control('.ge-use').hidden && control('.ge-use').textContent.includes('New'), 'New color indicator');
+        check(paint() === initialPaint, 'Typing changed the paint color before selection');
         search.value = 'abc123';
         search.dispatchEvent(new Event('input'));
         check(control('.ge-use').textContent.includes('Use'), 'Existing color marked new');
@@ -103,6 +105,20 @@ export async function checkTemplateEditor() {
         check(tip && tip.style.display === 'block' && tip.textContent.includes('5 px'), 'Palette hover tooltip');
         swatch(0x703080).dispatchEvent(new MouseEvent('mouseleave'));
         check(tip.style.display === 'none', 'Tooltip stayed open');
+        // The same color can be in Image, Owned and Edits. Searching from
+        // Owned should not expand a deliberately collapsed Image section.
+        expand('owned', true);
+        swatch(0xff0000, 'owned').click();
+        stroke('pencil', 0, 0);
+        expand('image', false);
+        search.value = '#ff0000';
+        search.dispatchEvent(new Event('input'));
+        check(!section('image').open && swatch(0xff0000, 'owned').classList.contains('ge-hit'),
+            'Search reopened a hidden palette despite an open match');
+        expand('image', true);
+        expand('owned', false);
+        control('.ge-undo').click();
+        check(control('.ge-use').textContent.includes('New'), 'Undo left a stale canvas color in search');
         color('#e35132');
         check(paint() === '#E35132', 'Search did not set paint color');
         stroke('rectangle', 0, 0, 4, 4);
@@ -136,6 +152,7 @@ export async function checkTemplateEditor() {
         window.confirm = () => true;
         control('.ge-cancel').click();
         check(!editor() && original.sourceBlob === file && original.palette.length === 2, 'Cancel changed template');
+        check(tip.parentNode === document.body && tip.style.display === 'none', 'Tooltip retained the closed editor');
 
         q('.gpc-pmo-preview-frame .gpc-pmo-preview-info-btn').click();
         q(preview + '.gpp-edit-template').click();
