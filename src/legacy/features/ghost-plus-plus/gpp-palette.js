@@ -563,9 +563,10 @@
         gppInjectPaletteStyle();
         const templateKey = template ? template.id : null;
         let controller = gppPaletteControllers.get(container);
-        if (!controller || controller.templateKey !== templateKey) {
+        if (!controller || controller.templateKey !== templateKey || controller.paletteRef !== template?.palette) {
             controller = gppCreatePaletteController(container);
             controller.templateKey = templateKey;
+            controller.paletteRef = template?.palette;
             gppPaletteControllers.set(container, controller);
         }
         controller.update(template, onChange);

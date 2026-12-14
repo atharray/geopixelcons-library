@@ -1,4 +1,4 @@
-/* GeoPixelcons Library v2.21.1 - readable release bundle */
+/* GeoPixelcons Library v2.22.0 - readable release bundle */
 /* The legacy program is intentionally evaluated only when the shell calls boot(). */
 var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const LIBRARY_VERSION = '2.22.0'; // x-release-please-version
@@ -14,7 +14,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 (function () {
     'use strict';
 
-    const VERSION = '2.22.0';
+    const VERSION = '2.23.0';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1620,6 +1620,13 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.23.0',
+            date: '2026-12-13',
+            items: [
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Edit a saved template right on the site. Click the pencil under your Ghost++ preview or open ℹ️ in the bottom controls and click the pencil. Draw, erase, fill, and undo before saving.' },
+            ]
+        },
         {
             version: '2.22.0',
             date: '2026-12-06',
@@ -3807,6 +3814,35 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         });
     }
 
+    // Edits must keep the numeric key (folder, focus and placement all use it).
+    // Unlike import, never merge two library entries if their pixels match.
+    async function gppLegacyReplaceImage(template, blob, hash, templateId) {
+        const db = await gppLegacyOpenDatabase();
+        const id = template.legacySourceId;
+        const originalHash = await gppLegacyComputeFileHash(template.sourceBlob);
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(GPP_LEGACY_STORE_NAME, 'readwrite');
+            const store = tx.objectStore(GPP_LEGACY_STORE_NAME);
+            const existing = store.get(id);
+            const match = store.index('templateId').getKey(templateId);
+            match.onsuccess = () => {
+                const record = existing.result;
+                if (!record || (record.hash && record.hash !== originalHash)) {
+                    reject(new Error('This template changed elsewhere. Reload before editing it.'));
+                    return;
+                }
+                if (match.result !== undefined && match.result !== id) {
+                    reject(new Error('Another template already has these pixels. Change the drawing before saving.'));
+                    return;
+                }
+                store.put({ ...record, blob, hash, templateId, name: template.name,
+                    groupNoise: !!template.groupNoise, date: Date.now() });
+            };
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error || new Error('Could not write the template.'));
+        });
+    }
+
     function gppLegacyDeleteImage(id) {
         return gppLegacyOpenDatabase().then(db => new Promise((resolve, reject) => {
             const tx = db.transaction(GPP_LEGACY_STORE_NAME, 'readwrite');
@@ -4170,7 +4206,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                     quantized: decoded.quantized,
                     poorMatchPixelCount: decoded.poorMatchPixelCount,
                     sourceBlob: image.blob,
-                    mask: state.mask ? new Uint32Array(state.mask) : core2.makeFullMask(decoded.palette.length, decoded.counts),
+                    mask: state.edit?.hash && state.edit.hash === image.hash ? new Uint32Array(state.edit.mask)
+                        : state.mask ? new Uint32Array(state.mask) : core2.makeFullMask(decoded.palette.length, decoded.counts),
                     // 'position' in state (not truthiness) distinguishes "never
                     // touched by Ghost++ yet" (fall back to the image's own
                     // decoded header) from "explicitly unset" (state.position
@@ -4282,9 +4319,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // for where ephemeral templates come from and why they must never
     // reach the database: guild projects change frequently server-side and
     // are meant to be re-fetched fresh each page load, never cached here.
-    async function gppPersistTemplateState(template) {
-        if (template.ephemeral) return;
-        await gppDbPut(GPP_STATE_STORE, {
+    function gppTemplateStateRecord(template) {
+        return {
             id: template.id,
             name: template.name,
             position: template.position,
@@ -4294,63 +4330,37 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             groupNoise: !!template.groupNoise,
             order: template.order,
             mask: Array.from(template.mask),
-        });
+        };
     }
 
-    // A core-rewriting change (e.g. core.transformIndexed — no current UI
-    // caller since the flip/rotate buttons were removed, but kept as a
-    // generic building block) genuinely changes a shared-origin template's
-    // pixel content. The shared store is content-
-    // addressed (gppLegacyAddImage dedupes by hash), so writing the new
-    // pixels there is necessarily a NEW record, not an update to the old
-    // one — unlike a plain private-store template, which can just overwrite
-    // its own row in place. Re-encoding into GPP_TEMPLATE_STORE under the
-    // same id instead (the private-store path below) would silently create
-    // a stale, orphaned duplicate the next time the library reloads (both
-    // the real shared record and this leftover would carry the same id).
-    // So: write the new shared record, migrate this template's identity
-    // (id/legacySourceId) and its gppTemplates/focus bookkeeping onto it,
-    // and clean up the now-superseded old shared record.
-    async function gppPersistTemplateCore(template) {
-        if (template.ephemeral) return; // see gppPersistTemplateState's identical guard
+
+    async function gppPersistTemplateState(template) {
+        if (template.ephemeral) return;
+        await gppDbPut(GPP_STATE_STORE, gppTemplateStateRecord(template));
+    }
+
+    async function gppPersistTemplateCore(template, original = template) {
+        if (template.ephemeral) return;
+        const blob = await gppEncodeTemplateToPngBlob(template);
+        if (!blob) throw new Error('The browser could not encode this image.');
         if (typeof template.legacySourceId === 'number') {
-            const oldId = template.id;
-            const oldLegacyId = template.legacySourceId;
-            const blob = await gppEncodeTemplateToPngBlob(template);
-            const record = await gppLegacyAddImage(blob, template.name, !!template.groupNoise);
-            template.sourceBlob = blob;
-            template.id = 'legacy_' + record.id;
-            template.legacySourceId = record.id;
-            if (record.hash) {
-                gppLegacyDecodeCache.set(record.hash, {
-                    width: template.width, height: template.height, indexType: template.indexType,
-                    indices: template.indices, palette: template.palette, counts: template.counts,
-                    opaquePixelCount: template.opaquePixelCount, quantized: template.quantized,
-                    poorMatchPixelCount: template.poorMatchPixelCount, position: template.position,
-                });
-            }
-            if (record.id !== oldLegacyId) {
-                await gppRestoreTemplateFolder(template.id, undefined, oldId);
-                await Promise.all([
-                    gppLegacyDeleteImage(oldLegacyId),
-                    gppDbDelete(GPP_STATE_STORE, oldId),
-                ]);
-            }
-            // The old state row (position/mask/opacity/etc, keyed by oldId)
-            // was just deleted above — re-persist it under the new id right
-            // away rather than leaving it live only in memory until some
-            // later, unrelated action happens to save it.
-            await gppPersistTemplateState(template);
-            const idx = gppTemplates.findIndex(t => t.id === oldId);
-            if (idx !== -1) gppTemplates[idx] = template;
-            if (gppFocusedTemplateId === oldId) {
-                gppFocusedTemplateId = template.id;
-                gppSettings.focusedTemplateId = template.id;
-                gppSaveSettings();
-            }
-            return;
+            const hash = await gppLegacyComputeFileHash(blob);
+            const templateId = await gppLegacyComputeTemplateId(blob);
+            // State and shared images live in different databases. Stage the new
+            // mask alongside the old one so either image loads correctly even
+            // if the second write fails. The next state change drops the stage.
+            await gppDbPut(GPP_STATE_STORE, {
+                ...gppTemplateStateRecord(original), edit: { hash, mask: Array.from(template.mask) },
+            });
+            await gppLegacyReplaceImage(template, blob, hash, templateId);
+        } else {
+            await gppWritePrivateEdit(template, blob);
         }
-        await gppDbPut(GPP_TEMPLATE_STORE, {
+        template.sourceBlob = blob;
+    }
+
+    function gppWritePrivateEdit(template, blob) {
+        const record = {
             id: template.id,
             name: template.name,
             width: template.width,
@@ -4362,7 +4372,14 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             opaquePixelCount: template.opaquePixelCount,
             quantized: template.quantized,
             poorMatchPixelCount: template.poorMatchPixelCount,
-            sourceBlob: template.sourceBlob,
+            sourceBlob: blob,
+        };
+        return new Promise((resolve, reject) => {
+            const tx = gppDatabase.transaction([GPP_TEMPLATE_STORE, GPP_STATE_STORE], 'readwrite');
+            tx.objectStore(GPP_TEMPLATE_STORE).put(record);
+            tx.objectStore(GPP_STATE_STORE).put(gppTemplateStateRecord(template));
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error || new Error('Could not write the template.'));
         });
     }
 
@@ -9798,6 +9815,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // minimum grid Y), so each band is drawn through a vertical-flip transform
     // before reading, aligning it with the template's north-first row order.
     async function gppScanRunInternal(template) {
+        const indices = template.indices;
         const core = gppCreateCore();
         const ERROR_STATE = core.constants.ERROR_STATE;
         const grid = gppReadGridConstants();
@@ -9811,9 +9829,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         template.palette.forEach((packed, index) => paletteLookup.set(packed, index));
 
         // Group Noise: lazily built once per (palette, groupNoise-on) and
-        // cached on the template — a template's palette never changes after
-        // construction (no in-place flip/rotate exists anymore), so this
-        // cache needs no separate invalidation. null whenever groupNoise is
+        // cached until a template edit replaces the palette. null whenever groupNoise is
         // off, which keeps compareRealityPixel's new branch byte-identical
         // to before it existed (see gpp-core.js).
         if (template.groupNoise && !template.groupNoiseData) {
@@ -9857,6 +9873,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 
                 try {
                     for (let bandTop = yMax; bandTop >= yMin; bandTop -= GPP_SCAN_BAND_HEIGHT) {
+                        if (template.indices !== indices) return; // edited while the scan yielded
                         const bandBottom = Math.max(yMin, bandTop - GPP_SCAN_BAND_HEIGHT + 1);
                         const bandHeight = bandTop - bandBottom + 1;
                         const localRowStart = bounds.top - bandTop;
@@ -9890,6 +9907,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             }
         }
 
+        if (template.indices !== indices) return;
         let total = 0, correct = 0, wrong = 0, missing = 0, unknown = 0;
         const perColour = [];
         for (let index = 0; index < template.palette.length; index++) {
@@ -11345,6 +11363,531 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     }
 
 
+    // The draft owns its pixels. A stroke only snapshots the blocks it touches,
+    // and swapping those blocks back gives us both undo and redo.
+    function gppEditorDraft(template, core) {
+        const { width, height } = template;
+        const rgba = core.indexedToRgba(template.indices, template.indexType, template.palette);
+        const pixels = new Uint32Array(rgba.buffer);
+        const undo = [], redo = [];
+        const block = 256;
+        let historyBytes = 0, trimmed = false;
+        let changes = new Map();
+        let left = width, right = -1, top = height, bottom = -1;
+
+        function paint(x, y, color) {
+            const i = y * width + x;
+            if (pixels[i] === color) return;
+            const offset = i - i % block;
+            if (!changes.has(offset)) changes.set(offset, pixels.slice(offset, offset + block));
+            pixels[i] = color;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+        }
+
+        function swap(entry, reverse) {
+            for (const [offset, before] of entry) {
+                if (reverse) entry.set(offset, pixels.slice(offset, offset + block));
+                pixels.set(before, offset);
+            }
+            left = top = 0;
+            right = width - 1;
+            bottom = height - 1;
+        }
+
+        function finish() {
+            if (!changes.size) return;
+            redo.length = 0;
+            undo.push(changes);
+            historyBytes += changes.size * block * 4;
+            changes = new Map();
+            while (undo.length > 1 && (historyBytes > 32 * 1024 * 1024 || undo.length > 100)) {
+                trimmed = true;
+                historyBytes -= undo.shift().size * block * 4;
+            }
+        }
+
+        function travel(back) {
+            const entry = (back ? undo : redo).pop();
+            if (!entry) return;
+            swap(entry, true);
+            historyBytes += (back ? -1 : 1) * entry.size * block * 4;
+            (back ? redo : undo).push(entry);
+        }
+
+        function revert() {
+            if (changes.size) swap(changes, false);
+            changes.clear();
+        }
+
+        // Walk horizontal spans, queuing just one seed per adjacent run.
+        function fill(x, y, color) {
+            const target = pixels[y * width + x];
+            if (target === color) return;
+            const stack = [y * width + x];
+            while (stack.length) {
+                const seed = stack.pop();
+                if (pixels[seed] !== target) continue;
+                const row = Math.floor(seed / width);
+                let start = seed % width;
+                while (start && pixels[row * width + start - 1] === target) start--;
+                let above = false, below = false;
+                for (let col = start; col < width; col++) {
+                    const i = row * width + col;
+                    if (pixels[i] !== target) break;
+                    paint(col, row, color);
+                    const up = pixels[i - width] === target;
+                    const down = pixels[i + width] === target;
+                    if (up && !above) stack.push(i - width);
+                    if (down && !below) stack.push(i + width);
+                    above = up;
+                    below = down;
+                }
+            }
+        }
+
+        function draw(tool, from, to, size, color) {
+            const half = Math.floor(size / 2);
+            function stamp(x, y) {
+                for (let row = Math.max(0, y - half); row < Math.min(height, y - half + size); row++) {
+                    for (let col = Math.max(0, x - half); col < Math.min(width, x - half + size); col++) {
+                        paint(col, row, color);
+                    }
+                }
+            }
+            function line(x, y, endX, endY) {
+                const dx = endX - x, dy = endY - y;
+                const steps = Math.max(Math.abs(dx), Math.abs(dy));
+                stamp(x, y);
+                for (let i = 1; i <= steps; i++) stamp(x + Math.round(dx * i / steps), y + Math.round(dy * i / steps));
+            }
+            if (tool === 'rectangle') {
+                line(from.x, from.y, to.x, from.y);
+                line(from.x, to.y, to.x, to.y);
+                line(from.x, from.y, from.x, to.y);
+                line(to.x, from.y, to.x, to.y);
+            } else {
+                line(from.x, from.y, to.x, to.y);
+            }
+        }
+
+        function render(ctx, image) {
+            if (right < left) return;
+            ctx.putImageData(image, 0, 0, left, top, right - left + 1, bottom - top + 1);
+            left = width; top = height; right = bottom = -1;
+        }
+        return {
+            rgba, draw, fill, revert, finish, travel, render,
+            get dirty() { return trimmed || !!undo.length; },
+            get canUndo() { return !!undo.length; },
+            get canRedo() { return !!redo.length; },
+        };
+    }
+
+    async function gppEditorSave(template, rgba, core) {
+        const { width, height } = template;
+        const indexed = await core.indexRgbaAsync(rgba, width, height);
+        if (indexed.quantized) throw new Error('Too many colors for a lossless save. Remove a color and try again.');
+        if (!indexed.opaquePixelCount) throw new Error('Keep at least one visible pixel in the template.');
+        if (!template.position && core.decodePositionHeader(rgba, width, height).position) {
+            throw new Error('The first row matches a position header. Change the first row to avoid losing it.');
+        }
+        if (template.ephemeral || !gppState.templates.includes(template)) {
+            throw new Error('This template is no longer in the library. Reopen it before editing.');
+        }
+        // Re-indexing follows first appearance. Keep disabled colors by RGB,
+        // not their former slot, and enable any newly painted colors.
+        const disabled = new Set();
+        template.palette.forEach((rgb, i) => {
+            if (!core.maskHas(template.mask, i)) disabled.add(rgb);
+        });
+        indexed.palette.forEach((rgb, i) => {
+            if (disabled.has(rgb)) core.maskSet(indexed.mask, i, false);
+        });
+        const updated = { ...template, ...indexed };
+        await gppState.persistTemplateCore(updated, template);
+        Object.assign(template, indexed, { sourceBlob: updated.sourceBlob, groupNoiseData: null, scanSummary: null });
+        gppClearTemplateErrors(template);
+        gppRendererSchedule();
+    }
+
+    const GPP_EDITOR_ICONS = {
+        pencil: 'M4 16 16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1z M14 6l4 4',
+        eraser: 'M3 13 14 2l8 8-11 11H8l-5-5z M8 8l8 8 M11 21h10',
+        fill: 'M3 12 13 2l8 8-10 10z M6 2l7 7 M5 12h14 M20 15q-4 6 0 6t0-6z',
+        picker: 'M14 6l4-4a3 3 0 0 1 4 4l-4 4 M11 5l8 8 M13 7 4 16l-1 5 5-1 9-9',
+        line: 'M4 20 20 4',
+        rectangle: 'M3 5h18v14H3z',
+        pan: 'M12 2v20 M2 12h20 M9 5l3-3 3 3 M9 19l3 3 3-3 M5 9l-3 3 3 3 M19 9l3 3-3 3',
+        undo: 'M9 4 3 10l6 6 M3 10h11a6 6 0 0 1 6 6v3',
+        redo: 'M15 4l6 6-6 6 M21 10H10a6 6 0 0 0-6 6v3',
+    };
+
+    function gppEditorIcon(key) {
+        return '<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + GPP_EDITOR_ICONS[key] + '"/></svg>';
+    }
+
+    function gppEditTemplateButton(template, onSaved) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'gpp-edit-template';
+        button.title = 'Edit template';
+        button.setAttribute('aria-label', button.title);
+        button.innerHTML = gppEditorIcon('pencil');
+        button.addEventListener('click', event => {
+            event.stopPropagation();
+            gppOpenTemplateEditor(template, onSaved);
+        });
+        return button;
+    }
+
+    function gppEditorMarkup() {
+        return `<style>
+            #gpp-template-editor {
+                --edge: ${t2('#d6deeb', '#45475a')}; --soft: ${t2('#f4f7fb', '#292a3a')};
+                --accent: ${t2('#1d4ed8', '#89b4fa')}; --ink: ${t2('#ffffff', '#182239')};
+                --sub: ${t2('#52647e', '#bac2de')}; --tile: ${t2('#e2e8f0', '#45475a')};
+                color: ${t2('#17233b', '#f5f5f5')}; background: ${t2('#ffffff', '#1e1e2e')};
+                color-scheme: ${t2('light', 'dark')}; font: 13px/1.4 system-ui, sans-serif;
+                width: min(1040px, 96vw); height: min(800px, 94dvh); max-width: none; max-height: none;
+                display: flex; flex-direction: column; padding: 0; margin: auto; position: fixed; inset: 0;
+                border-radius: 14px; border: 1px solid var(--edge); overflow: hidden;
+                box-shadow: 0 18px 60px rgba(0,0,0,.34);
+            }
+            #gpp-template-editor::backdrop { background: rgba(0,0,0,.54); }
+            #gpp-template-editor * { box-sizing: border-box; }
+            #gpp-template-editor .ge-row { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex: none; }
+            #gpp-template-editor .ge-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); }
+            #gpp-template-editor button, #gpp-template-editor input, #gpp-template-editor select {
+                display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+                color: inherit; background: var(--soft); border: 1px solid var(--edge);
+                border-radius: 7px; height: 33px; min-width: 33px; padding: 0 9px; font: inherit;
+                white-space: nowrap; cursor: pointer;
+            }
+            #gpp-template-editor button:hover:not(:disabled), #gpp-template-editor :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+            #gpp-template-editor button:disabled { opacity: .46; cursor: default; }
+            #gpp-template-editor button[aria-pressed=true], #gpp-template-editor .ge-save {
+                border-color: var(--accent); color: var(--ink); background: var(--accent);
+            }
+            #gpp-template-editor .ge-tools { gap: 5px; border-top: 1px solid var(--edge); flex-wrap: wrap; }
+            #gpp-template-editor .ge-size { margin-left: auto; display: flex; gap: 6px; align-items: center; color: var(--sub); }
+            #gpp-template-editor .ge-colors { padding-top: 0; }
+            #gpp-template-editor input[type=color] { padding: 2px; width: 42px; }
+            #gpp-template-editor input[type=text] { width: 84px; font: 13px monospace; cursor: text; }
+            #gpp-template-editor .ge-swatches { display: flex; gap: 5px; padding: 4px; overflow-x: auto; scrollbar-width: thin; }
+            #gpp-template-editor .ge-swatches button { width: 25px; height: 25px; min-width: 0; border-radius: 6px; }
+            #gpp-template-editor .ge-swatches [aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 1px; }
+            #gpp-template-editor .ge-view {
+                min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; display: flex;
+                background: ${t2('#e3e9f2', '#141421')}; border-block: 1px solid var(--edge);
+            }
+            #gpp-template-editor .ge-sheet {
+                margin: auto; flex: none; position: relative; box-shadow: 0 1px 9px rgba(0,0,0,.2);
+                background: repeating-conic-gradient(var(--tile) 0 25%, var(--soft) 0 50%) 0 0 / 20px 20px;
+            }
+            #gpp-template-editor canvas { display: block; width: 100%; height: 100%; max-width: none; touch-action: none; cursor: crosshair; image-rendering: pixelated; }
+            #gpp-template-editor .ge-grid::after {
+                content: ''; position: absolute; inset: 0; pointer-events: none;
+                background-image: linear-gradient(to right, rgba(0,0,0,.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,.22) 1px, transparent 1px);
+                background-size: var(--pixel) var(--pixel);
+            }
+            #gpp-template-editor .ge-status { font-size: 12px; color: var(--sub); font-variant-numeric: tabular-nums; }
+            #gpp-template-editor .ge-zoom { min-width: 49px; text-align: center; }
+            #gpp-template-editor .ge-error { color: ${t2('#b91c1c', '#f38ba8')}; }
+            #gpp-template-editor .ge-footer { border-top: 1px solid var(--edge); }
+            #gpp-template-editor .ge-footer button { font-weight: 600; padding: 0 16px; }
+            @media (max-width: 820px), (max-height: 540px) {
+                #gpp-template-editor .ge-row { padding: 6px 8px; gap: 4px; }
+                #gpp-template-editor .ge-tools { flex-wrap: nowrap; overflow-x: auto; }
+                #gpp-template-editor .ge-tools span, #gpp-template-editor .ge-coords { display: none; }
+                #gpp-template-editor .ge-tools button { padding: 0; }
+                #gpp-template-editor .ge-status button { padding: 0 5px; }
+                #gpp-template-editor .ge-size { font-size: 12px; }
+            }
+            @media (max-height: 450px) {
+                #gpp-template-editor { height: 99dvh; }
+                #gpp-template-editor .ge-row { padding-block: 2px; }
+            }
+        </style>
+        <div class="ge-row">
+            <strong id="gpp-editor-title" style="font-size:16px">Edit template</strong>
+            <span class="ge-name"></span>
+            <button class="ge-undo" aria-label="Undo" title="Undo (Ctrl+Z)">${gppEditorIcon('undo')}</button>
+            <button class="ge-redo" aria-label="Redo" title="Redo (Ctrl+Y)">${gppEditorIcon('redo')}</button>
+        </div>
+        <div class="ge-row ge-tools">
+            <label class="ge-size"><span>Size</span><select aria-label="Brush size">
+                ${[1, 2, 3, 5, 8, 12, 16, 32].map(n => '<option value="' + n + '">' + n + ' px</option>').join('')}
+            </select></label>
+        </div>
+        <div class="ge-row ge-colors">
+            <input type="color" aria-label="Choose color">
+            <input type="text" aria-label="Hex color" maxlength="7" spellcheck="false">
+            <div class="ge-swatches" role="group" aria-label="Template and active colors"></div>
+        </div>
+        <div class="ge-view">
+            <div class="ge-sheet"><canvas aria-label="Template pixels"></canvas></div>
+        </div>
+        <div class="ge-row ge-status">
+            <span class="ge-dimensions"></span><span class="ge-coords"></span>
+            <button class="ge-toggle" style="margin-left:auto" title="Show pixel grid at 8× or higher" aria-pressed="true">Grid</button>
+            <button class="ge-out" aria-label="Zoom out">−</button>
+            <span class="ge-zoom"></span>
+            <button class="ge-in" aria-label="Zoom in">+</button>
+            <button class="ge-fit">Fit</button>
+        </div>
+        <div class="ge-row ge-footer">
+            <span class="ge-error" role="alert"></span>
+            <button style="margin-left:auto" class="ge-cancel">Cancel</button>
+            <button class="ge-save">Save changes</button>
+        </div>`;
+    }
+
+    function gppOpenTemplateEditor(template, onSaved) {
+        if (template.ephemeral || document.getElementById('gpp-template-editor')) return;
+        const core = gppCreateCore();
+        const { width, height } = template;
+        const draft = gppEditorDraft(template, core);
+        const dialog = document.createElement('dialog');
+        dialog.id = 'gpp-template-editor';
+        dialog.setAttribute('aria-labelledby', 'gpp-editor-title');
+        dialog.innerHTML = gppEditorMarkup();
+        const get = selector => dialog.querySelector(selector);
+        get('.ge-name').textContent = template.name;
+        get('.ge-dimensions').textContent = width + ' × ' + height;
+        const canvas = get('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        const image = new ImageData(draft.rgba, width, height);
+        ctx.putImageData(image, 0, 0);
+        const undo = get('.ge-undo'), redo = get('.ge-redo'), save = get('.ge-save');
+        const error = get('.ge-error');
+        const view = get('.ge-view'), sheet = get('.ge-sheet');
+        const picker = get('input[type=color]'), hex = get('input[type=text]');
+        const size = get('select');
+        const grid = get('.ge-toggle');
+        let tool, stroke, saving = false, zoom = 1;
+
+        function refresh() {
+            draft.render(ctx, image);
+            undo.disabled = !draft.canUndo;
+            redo.disabled = !draft.canRedo;
+            save.disabled = !draft.dirty || saving;
+        }
+
+        function selectTool(key) {
+            tool = key;
+            for (const btn of tools) btn.setAttribute('aria-pressed', String(btn.dataset.tool === key));
+            canvas.style.cursor = key === 'pan' ? 'grab' : 'crosshair';
+            size.disabled = ['pan', 'picker', 'fill'].includes(key);
+        }
+        const tools = Object.entries({
+            pencil: 'Pencil', eraser: 'Eraser', fill: 'Fill', picker: 'Eyedropper',
+            line: 'Line', rectangle: 'Rectangle', pan: 'Pan',
+        }).map(([key, label]) => {
+            const btn = document.createElement('button');
+            btn.dataset.tool = key;
+            btn.title = label;
+            btn.setAttribute('aria-label', label);
+            btn.innerHTML = gppEditorIcon(key) + '<span>' + label + '</span>';
+            btn.onclick = () => selectTool(key);
+            get('.ge-tools').insertBefore(btn, get('.ge-size'));
+            return btn;
+        });
+        selectTool('pencil');
+
+        const swatches = new Map();
+        function choose(rgb) {
+            const color = core.packedToHex(rgb);
+            picker.value = color;
+            hex.value = color;
+            for (const [value, btn] of swatches) btn.setAttribute('aria-pressed', String(value === rgb));
+            if (tool === 'picker' || tool === 'eraser') selectTool('pencil');
+        }
+        function swatch(rgb) {
+            if (rgb === null || swatches.has(rgb)) return;
+            const btn = document.createElement('button');
+            btn.title = core.packedToHex(rgb);
+            btn.setAttribute('aria-label', btn.title);
+            btn.style.background = btn.title;
+            btn.onclick = () => choose(rgb);
+            get('.ge-swatches').appendChild(btn);
+            swatches.set(rgb, btn);
+        }
+        // Keep very large photo palettes out of the DOM. The eyedropper
+        // can sample any pixel, including colors outside this strip.
+        template.palette.slice(0, 128).forEach(swatch);
+        gppReadActiveColorOrder().slice(0, 128).forEach(value => swatch(core.hexToPacked(value)));
+        choose(template.palette[0] ?? 0);
+        picker.oninput = () => choose(core.hexToPacked(picker.value));
+        hex.onchange = () => choose(core.hexToPacked(hex.value) ?? core.hexToPacked(picker.value));
+
+        function scale(next, clientX, clientY) {
+            if (stroke) return;
+            const bounds = view.getBoundingClientRect();
+            const old = sheet.getBoundingClientRect();
+            const x = clientX ?? bounds.left + view.clientWidth / 2;
+            const y = clientY ?? bounds.top + view.clientHeight / 2;
+            const px = (x - old.left) / zoom, py = (y - old.top) / zoom;
+            zoom = Math.min(96, Math.max(Math.min(0.125, view.clientWidth / width, view.clientHeight / height), next));
+            sheet.style.width = width * zoom + 'px';
+            sheet.style.height = height * zoom + 'px';
+            sheet.style.setProperty('--pixel', zoom + 'px');
+            sheet.classList.toggle('ge-grid', zoom >= 8 && grid.getAttribute('aria-pressed') === 'true');
+            get('.ge-zoom').textContent = Math.round(zoom * 100) + '%';
+            const rect = sheet.getBoundingClientRect();
+            view.scrollLeft += rect.left + px * zoom - x;
+            view.scrollTop += rect.top + py * zoom - y;
+        }
+        function fit() {
+            const ratio = Math.min((view.clientWidth - 16) / width, (view.clientHeight - 16) / height);
+            scale(ratio >= 1 ? Math.floor(ratio) : ratio);
+        }
+        get('.ge-in').onclick = () => scale(zoom * 2);
+        get('.ge-out').onclick = () => scale(zoom / 2);
+        get('.ge-fit').onclick = fit;
+        grid.onclick = () => {
+            grid.setAttribute('aria-pressed', String(grid.getAttribute('aria-pressed') !== 'true'));
+            scale(zoom);
+        };
+        view.addEventListener('wheel', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            scale(zoom * (event.deltaY < 0 ? 2 : 0.5), event.clientX, event.clientY);
+        }, { passive: false });
+
+        function point(event) {
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.floor((event.clientX - rect.left) * width / rect.width);
+            const y = Math.floor((event.clientY - rect.top) * height / rect.height);
+            return { x: Math.max(0, Math.min(width - 1, x)), y: Math.max(0, Math.min(height - 1, y)) };
+        }
+
+        function move(event) {
+            const p = point(event);
+            get('.ge-coords').textContent = 'X ' + p.x + '  Y ' + p.y;
+            if (stroke?.id !== event.pointerId) return;
+            const { key, start, last, color, size } = stroke;
+            if (key === 'pan') {
+                view.scrollLeft = stroke.left + stroke.x - event.clientX;
+                view.scrollTop = stroke.top + stroke.y - event.clientY;
+                return;
+            }
+            const shape = key === 'line' || key === 'rectangle';
+            if (shape) draft.revert();
+            draft.draw(key, shape ? start : last, p, size, color);
+            stroke.last = p;
+            draft.render(ctx, image);
+        }
+
+        canvas.oncontextmenu = event => event.preventDefault();
+        canvas.onpointerdown = event => {
+            if (saving || stroke || ![0, 1, 2].includes(event.button)) return;
+            event.preventDefault();
+            error.textContent = '';
+            const p = point(event);
+            const key = event.button === 1 ? 'pan' : event.button === 2 ? 'eraser' : tool;
+            if (key === 'picker') {
+                const i = 4 * (p.y * width + p.x);
+                if (!draft.rgba[i + 3]) selectTool('eraser');
+                else choose(core.packRgb(draft.rgba[i], draft.rgba[i + 1], draft.rgba[i + 2]));
+                return;
+            }
+            const { r, g, b } = core.unpackRgb(core.hexToPacked(picker.value));
+            const color = key === 'eraser' ? 0 : new Uint32Array(Uint8Array.of(r, g, b, 255).buffer)[0];
+            if (key === 'fill') {
+                draft.fill(p.x, p.y, color);
+                draft.finish();
+                refresh();
+                return;
+            }
+            canvas.setPointerCapture(event.pointerId);
+            stroke = {
+                id: event.pointerId, key, color, size: Number(size.value), start: p, last: p,
+                left: view.scrollLeft, top: view.scrollTop, x: event.clientX, y: event.clientY,
+            };
+            move(event);
+        };
+        canvas.onpointermove = move;
+        canvas.onpointerup = event => {
+            if (stroke?.id !== event.pointerId) return;
+            move(event);
+            stroke = null;
+            draft.finish();
+            refresh();
+        };
+        canvas.onpointercancel = canvas.onlostpointercapture = event => {
+            if (stroke?.id !== event.pointerId) return;
+            stroke = null;
+            draft.revert();
+            refresh();
+        };
+
+        function travel(back) {
+            if (saving || stroke) return;
+            error.textContent = '';
+            draft.travel(back);
+            refresh();
+        }
+        undo.onclick = () => travel(true);
+        redo.onclick = () => travel(false);
+        function close() {
+            window.removeEventListener('keydown', handleKey, true);
+            dialog.close();
+            dialog.remove();
+        }
+        function cancel() {
+            if (!saving && (!draft.dirty || window.confirm('Discard your unsaved template changes?'))) close();
+        }
+        function handleKey(event) {
+            // Keep Ghost++ placement shortcuts and the underlying info modal inert.
+            event.stopPropagation();
+            const key = event.key.toLowerCase();
+            if (key === 'escape') {
+                event.preventDefault();
+                cancel();
+            } else if ((event.ctrlKey || event.metaKey) && event.target !== hex && (key === 'z' || key === 'y')) {
+                event.preventDefault();
+                travel(key === 'z' && !event.shiftKey);
+            }
+        }
+        get('.ge-cancel').onclick = cancel;
+        dialog.oncancel = event => { event.preventDefault(); cancel(); };
+        dialog.onclick = event => {
+            if (event.target !== dialog) return;
+            const rect = dialog.getBoundingClientRect();
+            if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) cancel();
+        };
+        save.onclick = async () => {
+            if (stroke || saving || !draft.dirty) return;
+            saving = true;
+            save.disabled = true;
+            save.textContent = 'Saving…';
+            try {
+                await gppEditorSave(template, draft.rgba, core);
+            } catch (err) {
+                error.textContent = err.message || 'Could not save. Try again.';
+                saving = false;
+                save.textContent = 'Save changes';
+                refresh();
+                return;
+            }
+            close();
+            gppRequestUiRefresh();
+            if (onSaved) onSaved();
+        };
+
+        refresh();
+        document.body.appendChild(dialog);
+        dialog.showModal();
+        window.addEventListener('keydown', handleKey, true);
+        fit();
+    }
+
+
 
     // ── Ghost++ larger-preview modal ─────────────────────────────────────
     // The "ℹ️ Larger preview" modal for a template: its full-resolution
@@ -11404,8 +11947,15 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 display: flex; align-items: center; justify-content: space-between; gap: 8px;
             }
             .gpc-preview-modal-title {
+                flex: 1; min-width: 0;
                 font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
             }
+            .gpc-preview-modal-header .gpp-edit-template {
+                flex: none; display: grid; place-items: center; width: 30px; height: 30px;
+                border: 1px solid ${t2('#bfdbfe', '#45475a')}; border-radius: 7px; cursor: pointer;
+                color: ${t2('#1d4ed8', '#89b4fa')}; background: ${t2('#eff6ff', '#313244')};
+            }
+            .gpc-preview-modal-header .gpp-edit-template:hover { border-color: currentColor; }
             .gpc-preview-modal-close-btn {
                 flex-shrink: 0; border: none; background: transparent; cursor: pointer;
                 font-size: 14px; color: ${t2('#64748b', '#a6adc8')}; padding: 2px 4px;
@@ -11736,7 +12286,11 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         closeBtn.textContent = '✖';
         closeBtn.title = 'Close';
         closeBtn.addEventListener('click', gppPreviewModalClose);
-        headerRow.append(title, closeBtn);
+        headerRow.appendChild(title);
+        if (!template.ephemeral) headerRow.appendChild(gppEditTemplateButton(template, () => {
+            if (overlay.isConnected) gppPreviewModalOpen(template);
+        }));
+        headerRow.appendChild(closeBtn);
         box.appendChild(headerRow);
 
         box.appendChild(gppPreviewModalCanvas(template));
@@ -12322,9 +12876,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         gppInjectPaletteStyle();
         const templateKey = template ? template.id : null;
         let controller = gppPaletteControllers.get(container);
-        if (!controller || controller.templateKey !== templateKey) {
+        if (!controller || controller.templateKey !== templateKey || controller.paletteRef !== template?.palette) {
             controller = gppCreatePaletteController(container);
             controller.templateKey = templateKey;
+            controller.paletteRef = template?.palette;
             gppPaletteControllers.set(container, controller);
         }
         controller.update(template, onChange);
@@ -13495,7 +14050,15 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 background: ${t2('#f1f5f9', '#292a3a')};
                 border: 1px solid ${t2('#d1d5db', '#45475a')};
             }
-            .gpp-lib-current-canvas-wrap { position: relative; max-width: 100%; }
+            .gpp-lib-current-canvas-wrap { position: relative; max-width: 100%; min-width: 50px; }
+            .gpp-lib-current-canvas-wrap canvas { margin: auto; }
+            .gpp-lib-current-canvas-wrap .gpp-edit-template {
+                display: grid; place-items: center; width: 26px; height: 26px;
+                margin-top: 3px; padding: 0; border-radius: 7px; cursor: pointer;
+                color: ${t2('#1d4ed8', '#89b4fa')}; background: ${t2('#eff6ff', '#313244')};
+                border: 1px solid ${t2('#bfdbfe', '#45475a')};
+            }
+            .gpp-lib-current-canvas-wrap .gpp-edit-template:hover { border-color: currentColor; }
             .gpp-lib-current-canvas-wrap canvas { cursor: zoom-in; }
             /* .gpp-lib-current's align-items:center is meant for the
                (narrower-than-full-width) canvas thumbnail above this, not
@@ -14347,6 +14910,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 })();
             });
             canvasWrap.appendChild(unloadBtn);
+            if (!focusedTemplate.ephemeral) canvasWrap.appendChild(gppEditTemplateButton(focusedTemplate));
             current.appendChild(canvasWrap);
 
             const nameEl = document.createElement('div');
@@ -40108,12 +40672,14 @@ if (_settings.profileColorsCollapse) {
     // template's own indices array, which is wasted work if repeated on
     // every resync() tick (color toggles, sort/filter changes -- none of
     // which touch the image itself). Only regenerated when the focused
-    // template's identity actually changes; the same canvas node is reused
+    // template or its pixel buffer changes; the same canvas node is reused
     // (and just re-appended, a cheap DOM op) otherwise.
     let previewCanvasTemplateId = null;
+    let previewCanvasIndices = null;
     let previewCanvasEl = null;
     function getTemplatePreviewCanvas(template) {
-        if (previewCanvasTemplateId === template.id && previewCanvasEl) return previewCanvasEl;
+        if (previewCanvasTemplateId === template.id && previewCanvasIndices === template.indices && previewCanvasEl) return previewCanvasEl;
+        previewCanvasIndices = template.indices;
         previewCanvasEl = (typeof gppLibraryRenderFullCanvas === 'function') ? gppLibraryRenderFullCanvas(template) : null;
         previewCanvasTemplateId = template.id;
         return previewCanvasEl;
@@ -42133,7 +42699,7 @@ if (_settings.profileColorsCollapse) {
         const manualPaletteKey = wantsManualPalette && typeof gppReadActiveColorOrder === 'function'
             ? gppReadActiveColorOrder().join(',')
             : null;
-        const sameEverything = liveState.grid && liveState.templateId === template.id && liveState.orderKey === orderKey && liveState.paletteViewMode === paletteViewMode && liveState.scanSummaryRef === scanSummaryRef && liveState.manualPalette === wantsManualPalette && liveState.manualPaletteKey === manualPaletteKey;
+        const sameEverything = liveState.grid && liveState.templateId === template.id && liveState.indices === template.indices && liveState.orderKey === orderKey && liveState.paletteViewMode === paletteViewMode && liveState.scanSummaryRef === scanSummaryRef && liveState.manualPalette === wantsManualPalette && liveState.manualPaletteKey === manualPaletteKey;
 
         if (sameEverything) {
             // The reconciliation loop below reads template.mask by palette
@@ -42165,6 +42731,7 @@ if (_settings.profileColorsCollapse) {
         showCompactGrid(replacement);
         liveState.grid = replacement.querySelector('.gpp-palette-grid');
         liveState.templateId = template.id;
+        liveState.indices = template.indices;
         liveState.orderKey = orderKey;
         liveState.paletteViewMode = paletteViewMode;
         liveState.scanSummaryRef = scanSummaryRef;

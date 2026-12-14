@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.22.0';
+    const VERSION = '2.23.0';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1608,6 +1608,13 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.23.0',
+            date: '2026-12-13',
+            items: [
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Edit a saved template right on the site. Click the pencil under your Ghost++ preview or open ℹ️ in the bottom controls and click the pencil. Draw, erase, fill, and undo before saving.' },
+            ]
+        },
         {
             version: '2.22.0',
             date: '2026-12-06',
