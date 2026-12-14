@@ -704,7 +704,7 @@
             hideOptions();
             openPanel('Brushes', el => gppEditorBrushes(el, brush, next => { brush = next; }, dismiss));
         };
-        selectTool('pencil');
+        selectTool('pan');
 
         const palette = gppEditorPalette(get, core, draft, choose);
         function choose(rgb) {

@@ -73,6 +73,7 @@ export async function checkTemplateEditor() {
         check(editor()?.open && !q('#gpp-lib-fullview-overlay'), 'Editor did not open independently');
         check(control('canvas').getBoundingClientRect().height > 0, 'Editor canvas collapsed');
         const canvas = control('canvas');
+        check(control('[data-tool=pan]').getAttribute('aria-pressed') === 'true' && canvas.style.cursor === 'grab', 'Editor must open in Pan mode');
         const zoom = () => Number.parseFloat(control('.ge-zoom').textContent);
         control('.ge-out').click();
         const before = zoom();

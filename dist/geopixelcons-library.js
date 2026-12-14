@@ -1622,9 +1622,9 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const CHANGELOG = [
         {
             version: '2.23.0',
-            date: '2026-12-13',
+            date: '2026-12-14',
             items: [
-                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Edit templates with custom brushes, fills, and a color grid with pixel counts. Click the pencil under your Ghost++ preview or in the ℹ️ window in the bottom controls. Check your edits with Mask, preview them on the map, and review color changes before saving.' },
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Edit templates with custom brushes, fills, and a color grid with pixel counts. Click the pencil under your Ghost++ preview or in the ℹ️ window in the bottom controls. The editor opens in Pan mode. Check your edits with Mask, preview them on the map, and review color changes before saving.' },
             ]
         },
         {
@@ -12561,7 +12561,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             hideOptions();
             openPanel('Brushes', el => gppEditorBrushes(el, brush, next => { brush = next; }, dismiss));
         };
-        selectTool('pencil');
+        selectTool('pan');
 
         const palette = gppEditorPalette(get, core, draft, choose);
         function choose(rgb) {
