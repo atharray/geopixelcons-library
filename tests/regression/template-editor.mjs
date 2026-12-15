@@ -88,6 +88,18 @@ export async function checkTemplateEditor() {
         }
         const canvas = control('canvas');
         check(control('[data-tool=pan]').getAttribute('aria-pressed') === 'true' && canvas.style.cursor === 'grab', 'Editor must open in Pan mode');
+        const originalPixels = canvas.toDataURL();
+        const bg = control('.ge-background');
+        check(bg.value === 'transparent', 'Default background should be checkered');
+        for (const value of ['white', 'black', 'transparent']) {
+            bg.value = value;
+            bg.dispatchEvent(new Event('change'));
+            const checkerVisible = getComputedStyle(control('.ge-checker')).display !== 'none';
+            check(checkerVisible === (value === 'transparent'), 'Wrong checker visibility for ' + value);
+            if (!checkerVisible) check(control('.ge-sheet').style.backgroundColor === value, 'Missing solid backdrop');
+            check(canvas.toDataURL() === originalPixels && control('.ge-save').disabled && control('.ge-undo').disabled,
+                'Background changed template pixels or history');
+        }
         const zoom = () => Number.parseFloat(control('.ge-zoom').textContent);
         control('.ge-out').click();
         const before = zoom();
@@ -250,6 +262,11 @@ export async function checkTemplateEditor() {
         check(!editor() && original.sourceBlob === file && original.palette.length === 2, 'Cancel changed template');
         check(tip.parentNode === document.body && tip.style.display === 'none', 'Tooltip retained the closed editor');
 
+        const shortcut = q('.gpc-pmo-preview-frame .gpp-edit-template');
+        check(shortcut && shortcut.title === 'Edit template', 'Missing bottom controls pencil');
+        shortcut.click();
+        check(editor()?.open && !q(preview.trim()), 'Shortcut should bypass the larger preview');
+        control('.ge-cancel').click();
         q('.gpc-pmo-preview-frame .gpc-pmo-preview-info-btn').click();
         q(preview + '.gpp-edit-template').click();
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -259,6 +276,8 @@ export async function checkTemplateEditor() {
         stroke('fill', 0, 0);
         check(pixel(control('canvas'), 3, 4) === 0x0055fa && pixel(control('canvas'), 5, 0) === 0xabc123, 'Fill crossed boundary');
         stroke('eraser', 1, 1, 1, 4);
+        control('.ge-background').value = 'white';
+        control('.ge-background').dispatchEvent(new Event('change'));
         control('.ge-undo').click();
         check(pixel(control('canvas'), 1, 3) === 0x0055fa, 'Undo stroke');
         control('.ge-redo').click();
