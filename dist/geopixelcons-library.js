@@ -1625,6 +1625,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             date: '2026-12-14',
             items: [
                 { type: 'added', extensions: ['Ghost++'], text: 'Hover over a color in any template editor palette to highlight matching pixels in cyan and dim the others.' },
+                { type: 'added', extensions: ['Ghost++'], text: 'Hover with Pencil to preview your brush shape and color before painting.' },
                 { type: 'changed', extensions: ['Ghost++'], text: 'The template editor fills your window and moves palettes and controls to the left on wide screens. Fit follows resizing until you zoom in or out.' },
                 { type: 'changed', extensions: ['Misc'], text: 'What’s new now shows updates you missed in the last three months. First-time users see only the latest release.' },
             ]
@@ -12710,6 +12711,42 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             scale(zoom * 2 ** gppEditorWheelStep(event), event.clientX, event.clientY);
         }, { passive: false });
 
+        // Keep hover separate from the draft. Brush offsets use positive Y upwards.
+        const footprint = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        const stamp = document.createElementNS(footprint.namespaceURI, 'path');
+        footprint.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+        footprint.setAttribute('preserveAspectRatio', 'none');
+        footprint.setAttribute('aria-hidden', 'true');
+        footprint.classList.add('ge-footprint');
+        footprint.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;display:none';
+        stamp.setAttribute('vector-effect', 'non-scaling-stroke');
+        stamp.setAttribute('stroke-width', '1');
+        stamp.setAttribute('shape-rendering', 'crispEdges');
+        footprint.appendChild(stamp);
+        sheet.appendChild(footprint);
+        let shownBrush;
+        function clearStamp() {
+            footprint.style.display = 'none';
+        }
+        function previewStamp(event, p) {
+            if (event.target !== canvas || event.pointerType === 'touch' || event.buttons || stroke ||
+                    tool !== 'pencil' || mode() === 'original' || saving || panel) return clearStamp();
+            if (shownBrush !== brush) {
+                stamp.setAttribute('d', brush.points.map(({ x, y }) => 'M' + x + ' ' + (-y) + 'h1v1h-1z').join(''));
+                shownBrush = brush;
+            }
+            stamp.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')');
+            stamp.setAttribute('fill', picker.value);
+            const rgb = parseInt(picker.value.slice(1), 16);
+            const light = (rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114 > 128000;
+            stamp.setAttribute('stroke', zoom < 5 ? 'none' : light ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.75)');
+            footprint.style.display = 'block';
+        }
+        canvas.onpointerleave = clearStamp;
+        view.addEventListener('pointerdown', clearStamp, true);
+        view.addEventListener('wheel', clearStamp);
+        view.addEventListener('scroll', clearStamp);
+
         function point(event) {
             const rect = canvas.getBoundingClientRect();
             const x = Math.floor((event.clientX - rect.left) * width / rect.width);
@@ -12720,7 +12757,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         function move(event) {
             const p = point(event);
             get('.ge-coords').textContent = 'X ' + p.x + '  Y ' + p.y;
-            if (stroke?.id !== event.pointerId) return;
+            if (!stroke) return previewStamp(event, p);
+            if (stroke.id !== event.pointerId) return;
             const { key, start, last, color } = stroke;
             if (key === 'fill' || key === 'picker') return;
             if (key === 'pan') {

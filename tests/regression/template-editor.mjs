@@ -189,6 +189,21 @@ export async function checkTemplateEditor() {
         control('.ge-reset').click();
         control('.ge-load').click();
         control('.ge-apply').click();
+        const area = canvas.getBoundingClientRect();
+        const hover = (x, y, pointerType) => canvas.dispatchEvent(new PointerEvent('pointermove', {
+            bubbles: true, pointerType, clientX: area.left + area.width * (x + 0.5) / 9,
+            clientY: area.top + area.height * (y + 0.5) / 5,
+        }));
+        const previewPath = control('.ge-footprint path');
+        const beforeHover = canvas.toDataURL();
+        hover(6, 2, 'mouse');
+        check(previewPath.parentNode.style.display === 'block' && previewPath.getAttribute('transform') === 'translate(6 2)'
+            && previewPath.getAttribute('d').includes('M1 -1h1v1h-1z') && previewPath.getAttribute('fill') === '#e35132'
+            && canvas.toDataURL() === beforeHover, 'Pencil hover must preview the brush without painting');
+        canvas.dispatchEvent(new PointerEvent('pointerleave'));
+        check(previewPath.parentNode.style.display === 'none', 'Brush preview survived pointer leave');
+        hover(6, 2, 'touch');
+        check(previewPath.parentNode.style.display === 'none', 'Touch left a brush preview');
         stroke('pencil', 6, 2);
         check(pixel(control('canvas'), 7, 1) === 0xe35132 && pixel(control('canvas'), 6, 2) === 0xabc123, 'Brush offset or preset');
         stroke('pencil', 6, 2, 3, 2, 2);
