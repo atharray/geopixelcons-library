@@ -288,7 +288,8 @@
                 --sub: ${t2('#52647e', '#bac2de')}; --tile: ${t2('#e2e8f0', '#45475a')};
                 color: ${t2('#17233b', '#f5f5f5')}; background: ${t2('#ffffff', '#1e1e2e')};
                 color-scheme: ${t2('light', 'dark')}; font: 13px/1.4 system-ui, sans-serif;
-                width: min(1040px, 96vw); height: min(800px, 94dvh); max-width: none; max-height: none;
+                box-sizing: border-box; max-width: none; max-height: none;
+                width: calc(100vw - 24px); height: calc(100dvh - 24px);
                 display: flex; flex-direction: column; padding: 0; margin: auto; position: fixed; inset: 0;
                 border-radius: 14px; border: 1px solid var(--edge); overflow: hidden;
                 box-shadow: 0 18px 60px rgba(0,0,0,.34);
@@ -449,6 +450,9 @@
                 #gpp-template-editor .ge-swatches { margin: 0 6px 5px; }
                 #gpp-template-editor .ge-footer button { padding: 0 9px; }
             }
+            @media (max-width: 680px), (max-height: 540px) {
+                #gpp-template-editor { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+            }
             @media (max-width: 680px) {
                 #gpp-template-editor .ge-source-controls { width: 100%; justify-content: space-between; }
                 #gpp-template-editor .ge-colors { font-size: 12px; }
@@ -462,7 +466,6 @@
                 #gpp-template-editor .ge-footer { font-size: 12px; }
             }
             @media (max-height: 450px) {
-                #gpp-template-editor { height: 99dvh; }
                 #gpp-template-editor .ge-swatches { max-height: 72px; }
                 #gpp-template-editor .ge-stats { display: none; }
                 #gpp-template-editor .ge-source-controls { width: auto; }
@@ -752,8 +755,10 @@
         choose(template.palette[0] ?? 0);
         picker.oninput = () => choose(core.hexToPacked(picker.value));
 
+        let fitting = true;
         function scale(next, clientX, clientY, anchor) {
             if (stroke) return;
+            fitting = false;
             const bounds = view.getBoundingClientRect();
             const old = sheet.getBoundingClientRect();
             const x = clientX ?? bounds.left + view.clientWidth / 2;
@@ -770,15 +775,20 @@
             view.scrollTop += rect.top + py * zoom - y;
         }
         function fit() {
+            if (stroke || !view.clientHeight || !view.clientWidth) return;
             const ratio = Math.min((view.clientWidth - 16) / width, (view.clientHeight - 16) / height);
             scale(ratio);
+            fitting = true;
         }
+        const viewResize = new ResizeObserver(() => {
+            if (fitting && !restorePreview) fit();
+        });
         get('.ge-in').onclick = () => scale(zoom * 2 ** GPP_EDITOR_STEP);
         get('.ge-out').onclick = () => scale(zoom / 2 ** GPP_EDITOR_STEP);
         get('.ge-fit').onclick = fit;
         grid.onclick = () => {
             grid.setAttribute('aria-pressed', String(grid.getAttribute('aria-pressed') !== 'true'));
-            scale(zoom);
+            sheet.classList.toggle('ge-grid', zoom >= 8 && grid.getAttribute('aria-pressed') === 'true');
         };
         view.addEventListener('wheel', event => {
             event.preventDefault();
@@ -869,6 +879,7 @@
         redo.onclick = () => travel(false);
         function close() {
             window.removeEventListener('keydown', handleKey, true);
+            viewResize.disconnect();
             palette.disconnect();
             dialog.close();
             dialog.remove();
@@ -929,4 +940,5 @@
         palette.refresh(); // reflow when the first pass introduces a scrollbar
         window.addEventListener('keydown', handleKey, true);
         fit();
+        viewResize.observe(view);
     }

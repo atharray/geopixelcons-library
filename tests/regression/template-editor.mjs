@@ -71,6 +71,10 @@ export async function checkTemplateEditor() {
         check(edit && edit.title === 'Edit template', 'Missing Ghost++ pencil');
         edit.click();
         check(editor()?.open && !q('#gpp-lib-fullview-overlay'), 'Editor did not open independently');
+        const bounds = editor().getBoundingClientRect();
+        check(bounds.width >= innerWidth - 25 && bounds.height >= innerHeight - 25
+            && bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
+            'Editor should fill the available viewport without clipping');
         check(control('canvas').getBoundingClientRect().height > 0, 'Editor canvas collapsed');
         const canvas = control('canvas');
         check(control('[data-tool=pan]').getAttribute('aria-pressed') === 'true' && canvas.style.cursor === 'grab', 'Editor must open in Pan mode');

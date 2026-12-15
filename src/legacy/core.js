@@ -1613,6 +1613,7 @@
             date: '2026-12-14',
             items: [
                 { type: 'added', extensions: ['Ghost++'], text: 'Hover over a color in any template editor palette to highlight matching pixels in cyan and dim the others.' },
+                { type: 'changed', extensions: ['Ghost++'], text: 'The template editor expands to fill your window. Fit follows window resizing until you zoom in or out.' },
                 { type: 'changed', extensions: ['Misc'], text: 'What’s new now shows updates you missed in the last three months. First-time users see only the latest release.' },
             ]
         },
