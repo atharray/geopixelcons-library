@@ -1626,6 +1626,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             items: [
                 { type: 'added', extensions: ['Ghost++'], text: 'Hover over a color in any template editor palette to highlight matching pixels in cyan and dim the others.' },
                 { type: 'added', extensions: ['Ghost++'], text: 'Hover with Pencil to preview your brush shape and color before painting.' },
+                { type: 'added', extensions: ['Ghost++'], text: 'Click the Paint swatch to choose a color visually, enter hex or RGB values, or pick from 256 Windows 95 presets.' },
                 { type: 'changed', extensions: ['Ghost++'], text: 'The template editor fills your window and moves palettes and controls to the left on wide screens. Fit follows resizing until you zoom in or out.' },
                 { type: 'changed', extensions: ['Misc'], text: 'What’s new now shows updates you missed in the last three months. First-time users see only the latest release.' },
             ]
@@ -11617,6 +11618,133 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         };
     }
 
+    // Windows 95 8-bit palette reconstruction, in original index order.
+    // https://lospec.com/palette-list/windows-95-256-colours
+    function gppEditorColorPanel(panel, initial, apply, dismiss) {
+        const presets = `
+            000000 800000 008000 808000 000080 800080 008080 C0C0C0 C0DCC0 A6CAF0 2A3FAA 2A3FFF 2A5F00 2A5F55 2A5FAA 2A5FFF
+            2A7F00 2A7F55 2A7FAA 2A7FFF 2A9F00 2A9F55 2A9FAA 2A9FFF 2ABF00 2ABF55 2ABFAA 2ABFFF 2ADF00 2ADF55 2ADFAA 2ADFFF
+            2AFF00 2AFF55 2AFFAA 2AFFFF 550000 550055 5500AA 5500FF 551F00 551F55 551FAA 551FFF 553F00 553F55 553FAA 553FFF
+            555F00 555F55 555FAA 555FFF 557F00 557F55 557FAA 557FFF 559F00 559F55 559FAA 559FFF 55BF00 55BF55 55BFAA 55BFFF
+            55DF00 55DF55 55DFAA 55DFFF 55FF00 55FF55 55FFAA 55FFFF 7F0000 7F0055 7F00AA 7F00FF 7F1F00 7F1F55 7F1FAA 7F1FFF
+            7F3F00 7F3F55 7F3FAA 7F3FFF 7F5F00 7F5F55 7F5FAA 7F5FFF 7F7F00 7F7F55 7F7FAA 7F7FFF 7F9F00 7F9F55 7F9FAA 7F9FFF
+            7FBF00 7FBF55 7FBFAA 7FBFFF 7FDF00 7FDF55 7FDFAA 7FDFFF 7FFF00 7FFF55 7FFFAA 7FFFFF AA0000 AA0055 AA00AA AA00FF
+            AA1F00 AA1F55 AA1FAA AA1FFF AA3F00 AA3F55 AA3FAA AA3FFF AA5F00 AA5F55 AA5FAA AA5FFF AA7F00 AA7F55 AA7FAA AA7FFF
+            AA9F00 AA9F55 AA9FAA AA9FFF AABF00 AABF55 AABFAA AABFFF AADF00 AADF55 AADFAA AADFFF AAFF00 AAFF55 AAFFAA AAFFFF
+            D40000 D40055 D400AA D400FF D41F00 D41F55 D41FAA D41FFF D43F00 D43F55 D43FAA D43FFF D45F00 D45F55 D45FAA D45FFF
+            D47F00 D47F55 D47FAA D47FFF D49F00 D49F55 D49FAA D49FFF D4BF00 D4BF55 D4BFAA D4BFFF D4DF00 D4DF55 D4DFAA D4DFFF
+            D4FF00 D4FF55 D4FFAA D4FFFF FF0055 FF00AA FF1F00 FF1F55 FF1FAA FF1FFF FF3F00 FF3F55 FF3FAA FF3FFF FF5F00 FF5F55
+            FF5FAA FF5FFF FF7F00 FF7F55 FF7FAA FF7FFF FF9F00 FF9F55 FF9FAA FF9FFF FFBF00 FFBF55 FFBFAA FFBFFF FFDF00 FFDF55
+            FFDFAA FFDFFF FFFF55 FFFFAA CCCCFF FFCCFF 33FFFF 66FFFF 99FFFF CCFFFF 007F00 007F55 007FAA 007FFF 009F00 009F55
+            009FAA 009FFF 00BF00 00BF55 00BFAA 00BFFF 00DF00 00DF55 00DFAA 00DFFF 00FF55 00FFAA 2A0000 2A0055 2A00AA 2A00FF
+            2A1F00 2A1F55 2A1FAA 2A1FFF 2A3F00 2A3F55 FFFBF0 A0A0A4 808080 FF0000 00FF00 FFFF00 0000FF FF00FF 00FFFF FFFFFF
+        `.trim().split(/\s+/);
+        panel.classList.add('cp-dialog');
+        panel.innerHTML = `
+            <div class="cp-head"><strong>Choose paint color</strong>
+                <span class="cp-sample"><i title="Current"></i><i title="New"></i></span>
+            </div>
+            <div class="cp-layout">
+                <div>
+                    <div class="cp-field" aria-label="Saturation and brightness"><i class="cp-dot"></i></div>
+                    <input class="cp-hue" type="range" min="0" max="360" step="1" aria-label="Hue">
+                    <div class="cp-fields">
+                        <label class="cp-hex">Hex #<input spellcheck="false" autocomplete="off" aria-label="Hex color"></label>
+                        ${['R','G','B'].map(c => '<label>' + c + '<input type="number" min="0" max="255" step="1" inputmode="numeric" aria-label="' + c + '"></label>').join('')}
+                    </div>
+                </div>
+                <div><b>Windows 95</b> · 256 colors<div class="cp-presets" role="group" aria-label="Windows 95 colors"></div></div>
+            </div>
+            <div class="cp-actions"><button class="cp-cancel">Cancel</button><button class="cp-ok ge-primary">Use color</button></div>`;
+        const field = panel.querySelector('.cp-field');
+        const dot = panel.querySelector('.cp-dot');
+        const hue = panel.querySelector('.cp-hue');
+        const [hex, ...channels] = Array.from(panel.querySelectorAll('.cp-fields input'));
+        const grid = panel.querySelector('.cp-presets');
+        const ok = panel.querySelector('.cp-ok');
+        const [before, after] = Array.from(panel.querySelectorAll('.cp-sample i'));
+        before.style.background = initial;
+        let h = 0, s = 0, v = 0, value = initial;
+        const buttons = presets.map(code => {
+            const btn = document.createElement('button');
+            btn.title = '#' + code;
+            btn.setAttribute('aria-label', btn.title);
+            btn.style.background = btn.title;
+            btn.onclick = () => setHex(code);
+            grid.appendChild(btn);
+            return btn;
+        });
+        let selected;
+        function sync(rgb, editing = undefined) {
+            value = '#' + rgb.map(n => n.toString(16).padStart(2, '0')).join('').toUpperCase();
+            after.style.background = value;
+            if (editing !== hex) hex.value = value.slice(1);
+            channels.forEach((input, i) => { if (input !== editing) input.value = String(rgb[i]); });
+            hue.value = String(h);
+            field.style.backgroundColor = 'hsl(' + h + ' 100% 50%)';
+            dot.style.left = s * 100 + '%';
+            dot.style.top = (1 - v) * 100 + '%';
+            ok.disabled = false;
+            for (const input of [hex, ...channels]) input.removeAttribute('aria-invalid');
+            const index = presets.indexOf(value.slice(1, 7));
+            if (selected) { selected.tabIndex = -1; selected.removeAttribute('aria-pressed'); }
+            selected = buttons[index];
+            buttons[0].tabIndex = selected ? -1 : 0;
+            if (selected) { selected.tabIndex = 0; selected.setAttribute('aria-pressed', 'true'); }
+        }
+        function fromRgb(rgb, editing = undefined) {
+            const [r, g, b] = rgb;
+            const max = Math.max(r, g, b), delta = max - Math.min(r, g, b);
+            if (delta) {
+                const sector = max === r ? (g - b) / delta : max === g ? 2 + (b - r) / delta : 4 + (r - g) / delta;
+                h = (sector * 60 + 360) % 360;
+            }
+            s = max ? delta / max : 0;
+            v = max / 255;
+            sync(rgb, editing);
+        }
+        function setHex(code, editing = undefined) {
+            const rgb = code.match(/../g).map(pair => parseInt(pair, 16));
+            fromRgb(rgb, editing);
+        }
+        function fromHsv() {
+            const rgb = [5, 3, 1].map(offset => {
+                const k = (offset + h / 60) % 6;
+                return Math.round(255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1))));
+            });
+            sync(rgb);
+        }
+        function pick(e) {
+            const box = field.getBoundingClientRect();
+            s = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
+            v = 1 - Math.max(0, Math.min(1, (e.clientY - box.top) / box.height));
+            fromHsv();
+        }
+        field.onpointerdown = e => {
+            if (!e.isPrimary || e.button !== 0) return;
+            field.setPointerCapture(e.pointerId);
+            pick(e);
+        };
+        field.onpointermove = e => { if (field.hasPointerCapture(e.pointerId)) pick(e); };
+        hue.oninput = () => { h = hue.valueAsNumber; fromHsv(); };
+        hex.oninput = () => {
+            const code = hex.value.trim().replace(/^#/, '').toUpperCase();
+            if (hex.value !== code) hex.value = code;
+            if (/^[A-F0-9]{6}$/.test(code)) setHex(code, hex);
+            else { hex.setAttribute('aria-invalid', 'true'); ok.disabled = true; }
+        };
+        for (const input of channels) input.oninput = () => {
+            for (const c of channels) c.setAttribute('aria-invalid', String(!/^\d{1,3}$/.test(c.value) || !c.validity.valid));
+            ok.disabled = channels.some(c => c.getAttribute('aria-invalid') === 'true');
+            if (!ok.disabled) fromRgb(channels.map(c => c.valueAsNumber), input);
+        };
+        for (const btn of buttons) btn.tabIndex = -1;
+        setHex(initial.slice(1));
+        hex.autofocus = true;
+        ok.onclick = () => { apply(value); dismiss(); };
+        panel.querySelector('.cp-cancel').onclick = dismiss;
+    }
+
     // Template brushes use the site's center-relative coordinates (Y up).
     // Read native presets as defaults, but never change the live paint brush.
     function gppEditorBrushes(panel, brush, apply, dismiss) {
@@ -12218,7 +12346,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             #gpp-template-editor .ge-colors { border-top: 1px solid var(--edge); padding-block: 6px; flex-wrap: wrap; }
             #gpp-template-editor .ge-ink { display: flex; align-items: center; gap: 6px; font-weight: 600; }
             #gpp-template-editor .ge-ink output { font: 13px ui-monospace, monospace; }
-            #gpp-template-editor input[type=color] { padding: 2px; width: 34px; }
+            #gpp-template-editor .ge-picker { width: 34px; box-shadow: inset 0 0 0 3px var(--soft); }
             #gpp-template-editor .ge-search {
                 display: flex; flex: 1 1 170px; align-items: center; height: 33px; min-width: 0;
                 padding: 0 5px 0 9px; border-radius: 7px; border: 1px solid var(--edge);
@@ -12292,6 +12420,46 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             }
             #gpp-template-editor .ge-sub::backdrop { background: rgba(0,0,0,.48); }
             #gpp-template-editor .ge-sub .ge-row { padding-inline: 0; flex-wrap: wrap; }
+            #gpp-template-editor .cp-dialog { width: min(700px, 95vw); flex-shrink: 0; max-height: 92dvh; overflow: auto; }
+            #gpp-template-editor .cp-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+            #gpp-template-editor .cp-layout > div { min-width: 0; }
+            #gpp-template-editor .cp-head, #gpp-template-editor .cp-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+            #gpp-template-editor .cp-head { margin-bottom: 12px; }
+            #gpp-template-editor .cp-actions { justify-content: flex-end; margin-top: 12px; }
+            #gpp-template-editor .cp-sample { width: 88px; height: 32px; display: flex; border: 1px solid var(--edge); overflow: hidden; border-radius: 6px; }
+            #gpp-template-editor .cp-sample i { flex: 1; }
+            #gpp-template-editor .cp-field {
+                height: clamp(120px, 27dvh, 218px); position: relative; cursor: crosshair; touch-action: none;
+                border-radius: 6px; background-image: linear-gradient(transparent, black), linear-gradient(to right, white, transparent);
+            }
+            #gpp-template-editor .cp-dot {
+                position: absolute; width: 13px; height: 13px; border: 2px solid white; border-radius: 50%;
+                transform: translate(-50%, -50%); box-shadow: 0 0 0 1px black, inset 0 0 0 1px black; pointer-events: none;
+            }
+            #gpp-template-editor .cp-dialog .cp-hue {
+                display: block; appearance: none; width: 100%; height: 16px; margin: 14px 0; padding: 0;
+                border-radius: 8px; border: 0; touch-action: none;
+                background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red);
+            }
+            #gpp-template-editor .cp-hue::-webkit-slider-thumb { appearance: none; width: 10px; height: 21px; background: transparent; border-radius: 4px; border: 2px solid white; box-shadow: 0 0 0 1px black; }
+            #gpp-template-editor .cp-hue::-moz-range-thumb { width: 7px; height: 18px; background: transparent; border: 2px solid white; box-shadow: 0 0 0 1px black; }
+            #gpp-template-editor .cp-fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+            #gpp-template-editor .cp-fields label { display: flex; align-items: center; gap: 5px; color: var(--sub); }
+            #gpp-template-editor .cp-fields input { flex: 1; min-width: 0; width: 0; font: 13px ui-monospace, monospace; padding-inline: 5px; }
+            #gpp-template-editor .cp-fields input[type=number] { appearance: textfield; }
+            #gpp-template-editor .cp-fields input::-webkit-inner-spin-button { appearance: none; }
+            #gpp-template-editor .cp-fields input[aria-invalid=true] { border-color: var(--bad); }
+            #gpp-template-editor .cp-hex { grid-column: 1 / -1; }
+            #gpp-template-editor .cp-presets { display: grid; grid-template-columns: repeat(16,minmax(0,1fr)); margin-top: 8px; }
+            #gpp-template-editor .cp-presets button { border: 0; border-radius: 0; min-width: 0; padding: 0; width: 100%; height: auto; aspect-ratio: 1; }
+            #gpp-template-editor .cp-presets button:is(:hover,:focus-visible,[aria-pressed=true]) { outline: 2px solid white; outline-offset: -3px; box-shadow: inset 0 0 0 1px black, inset 0 0 0 4px black; z-index: 1; }
+            @media (max-width: 640px) {
+                #gpp-template-editor .cp-layout { grid-template-columns: 1fr; gap: 12px; }
+                #gpp-template-editor .cp-dialog { width: min(94vw, 390px); }
+                #gpp-template-editor .cp-field { height: 145px; }
+                #gpp-template-editor .cp-fields { grid-template-columns: repeat(3,minmax(0,1fr)); }
+                #gpp-template-editor .cp-actions { position: sticky; bottom: 0; padding: 6px 0; background: var(--panel); z-index: 2; }
+            }
             #gpp-template-editor strong { font-size: 16px; font-weight: 650; }
             #gpp-template-editor .ge-brush-grid {
                 display: grid; margin: 10px auto; gap: 1px; width: min(100%, 40dvh, 300px); aspect-ratio: 1;
@@ -12421,7 +12589,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             <button class="ge-fit">Fit</button>
         </div>
         <div class="ge-row ge-colors">
-            <div class="ge-ink"><span>Paint</span><input type="color" aria-label="Choose paint color">
+            <div class="ge-ink"><span>Paint</span><button class="ge-picker" aria-haspopup="dialog" aria-label="Choose paint color"></button>
                 <output aria-label="Selected paint color"></output>
             </div>
             <div class="ge-search">
@@ -12525,7 +12693,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const undo = get('.ge-undo'), redo = get('.ge-redo'), save = get('.ge-save');
         const error = get('.ge-error');
         const view = get('.ge-view'), sheet = get('.ge-sheet');
-        const picker = get('input[type=color]'), hex = get('input[type=text]');
+        const picker = get('.ge-picker'), hex = get('input[type=text]');
         const grid = get('.ge-toggle'), popup = get('.ge-popup');
         const original = get('.ge-original'), edits = get('.ge-edits'), mask = get('.ge-mask');
         const filled = get('.ge-filled');
@@ -12662,13 +12830,15 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const palette = gppEditorPalette(get, core, draft, choose, highlight);
         function choose(rgb) {
             const color = core.packedToHex(rgb);
-            picker.value = color;
+            picker.value = color.toLowerCase();
+            picker.style.background = color;
             get('.ge-ink output').textContent = color;
             palette.select(rgb);
             if (tool === 'picker' || tool === 'eraser') selectTool('pencil');
         }
         choose(template.palette[0] ?? 0);
-        picker.oninput = () => choose(core.hexToPacked(picker.value));
+        picker.onclick = () => openPanel('Choose paint color', el =>
+            gppEditorColorPanel(el, picker.value, value => choose(core.hexToPacked(value)), dismiss));
 
         let fitting = true;
         function scale(next, clientX, clientY, anchor) {
@@ -12846,6 +13016,20 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             // Keep Ghost++ placement shortcuts and the underlying info modal inert.
             event.stopPropagation();
             const key = event.key.toLowerCase();
+            if (panel && event.target instanceof Element && event.target.closest('.cp-dialog')) {
+                if (key === 'enter' && event.target.matches('.cp-fields input') && !event.isComposing) {
+                    event.preventDefault();
+                    panel.querySelector('.cp-ok')?.click();
+                    return;
+                }
+                if (event.target.closest('.cp-presets') && key.startsWith('arrow')) {
+                    event.preventDefault();
+                    const buttons = Array.from(panel.querySelectorAll('.cp-presets button'));
+                    const step = key === 'arrowup' ? -16 : key === 'arrowdown' ? 16 : key === 'arrowleft' ? -1 : 1;
+                    buttons[buttons.indexOf(event.target) + step]?.focus();
+                    return;
+                }
+            }
             if (event.target === hex && key === 'enter' && !event.isComposing) {
                 event.preventDefault();
                 palette.useSearch();
