@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.24.0](https://github.com/atharray/geopixelcons-library/compare/v2.23.0...v2.24.0) (2026-12-15)
+
+
+### Features
+
+* improve the template editor, library loading, bulk exports and release notes ([#113](https://github.com/atharray/geopixelcons-library/issues/113)) ([f9a0a59](https://github.com/atharray/geopixelcons-library/commit/f9a0a597e18aa4a845d6e5f4d5267c7cd186af1b))
+
 ## [2.23.0](https://github.com/atharray/geopixelcons-library/compare/v2.22.0...v2.23.0) (2026-12-14)
 
 
