@@ -1627,7 +1627,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 { type: 'added', extensions: ['Ghost++'], text: 'Hover over a color in any template editor palette to highlight matching pixels in cyan and dim the others.' },
                 { type: 'added', extensions: ['Ghost++'], text: 'Hover with Pencil to preview your brush shape and color before painting.' },
                 { type: 'added', extensions: ['Ghost++'], text: 'Click the Paint swatch to choose a color visually, enter hex or RGB values, or pick from 256 Windows 95 presets.' },
-                { type: 'changed', extensions: ['Ghost++'], text: 'The template editor fills your window and moves palettes and controls to the left on wide screens. Fit follows resizing until you zoom in or out.' },
+                { type: 'changed', extensions: ['Ghost++'], text: 'The template editor fills your window. The color picker opens on the left without dimming the canvas. Grid and zoom sit at the bottom right, and the Pencil preview stays under the cursor while zooming.' },
                 { type: 'changed', extensions: ['Misc'], text: 'What’s new now shows updates you missed in the last three months. First-time users see only the latest release.' },
             ]
         },
@@ -12420,16 +12420,19 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             }
             #gpp-template-editor .ge-sub::backdrop { background: rgba(0,0,0,.48); }
             #gpp-template-editor .ge-sub .ge-row { padding-inline: 0; flex-wrap: wrap; }
-            #gpp-template-editor .cp-dialog { width: min(700px, 95vw); flex-shrink: 0; max-height: 92dvh; overflow: auto; }
-            #gpp-template-editor .cp-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+            #gpp-template-editor .cp-dialog {
+                position: absolute; inset: 6px auto auto 6px; margin: 0; z-index: 10;
+                width: min(390px, 96%); max-height: calc(100% - 12px); overflow: auto;
+            }
+            #gpp-template-editor .cp-layout { display: grid; grid-template-columns: 1fr; gap: 12px; }
             #gpp-template-editor .cp-layout > div { min-width: 0; }
             #gpp-template-editor .cp-head, #gpp-template-editor .cp-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
             #gpp-template-editor .cp-head { margin-bottom: 12px; }
-            #gpp-template-editor .cp-actions { justify-content: flex-end; margin-top: 12px; }
+            #gpp-template-editor .cp-actions { justify-content: flex-end; margin-top: 6px; position: sticky; bottom: 0; padding: 6px 0; background: var(--panel); z-index: 2; }
             #gpp-template-editor .cp-sample { width: 88px; height: 32px; display: flex; border: 1px solid var(--edge); overflow: hidden; border-radius: 6px; }
             #gpp-template-editor .cp-sample i { flex: 1; }
             #gpp-template-editor .cp-field {
-                height: clamp(120px, 27dvh, 218px); position: relative; cursor: crosshair; touch-action: none;
+                height: clamp(105px, 15dvh, 150px); position: relative; cursor: crosshair; touch-action: none;
                 border-radius: 6px; background-image: linear-gradient(transparent, black), linear-gradient(to right, white, transparent);
             }
             #gpp-template-editor .cp-dot {
@@ -12453,13 +12456,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             #gpp-template-editor .cp-presets { display: grid; grid-template-columns: repeat(16,minmax(0,1fr)); margin-top: 8px; }
             #gpp-template-editor .cp-presets button { border: 0; border-radius: 0; min-width: 0; padding: 0; width: 100%; height: auto; aspect-ratio: 1; }
             #gpp-template-editor .cp-presets button:is(:hover,:focus-visible,[aria-pressed=true]) { outline: 2px solid white; outline-offset: -3px; box-shadow: inset 0 0 0 1px black, inset 0 0 0 4px black; z-index: 1; }
-            @media (max-width: 640px) {
-                #gpp-template-editor .cp-layout { grid-template-columns: 1fr; gap: 12px; }
-                #gpp-template-editor .cp-dialog { width: min(94vw, 390px); }
-                #gpp-template-editor .cp-field { height: 145px; }
-                #gpp-template-editor .cp-fields { grid-template-columns: repeat(3,minmax(0,1fr)); }
-                #gpp-template-editor .cp-actions { position: sticky; bottom: 0; padding: 6px 0; background: var(--panel); z-index: 2; }
-            }
+            #gpp-template-editor .cp-dialog { padding: 12px; }
+            #gpp-template-editor .ge-status { order: 1; }
             #gpp-template-editor strong { font-size: 16px; font-weight: 650; }
             #gpp-template-editor .ge-brush-grid {
                 display: grid; margin: 10px auto; gap: 1px; width: min(100%, 40dvh, 300px); aspect-ratio: 1;
@@ -12494,19 +12492,19 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 #gpp-template-editor {
                     display: grid;
                     grid-template-columns: clamp(330px, 26vw, 440px) minmax(0, 1fr);
-                    grid-template-rows: auto auto minmax(0, 1fr);
+                    grid-template-rows: auto auto minmax(0, 1fr) auto;
                 }
                 #gpp-template-editor .ge-header, #gpp-template-editor .ge-tools { grid-column: 1 / -1; }
                 #gpp-template-editor .ge-view { grid-area: 3 / 2; border-bottom: 0; }
                 #gpp-template-editor .ge-sidebar {
-                    grid-area: 3 / 1; display: flex; flex-direction: column; min-height: 0;
+                    grid-area: 3 / 1 / -1; display: flex; flex-direction: column; min-height: 0;
                     border-top: 1px solid var(--edge); border-right: 1px solid var(--edge);
                     overflow-y: auto;
                 }
-                #gpp-template-editor .ge-status { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; }
-                #gpp-template-editor .ge-coords { grid-column: 3 / -1; text-align: right; }
-                #gpp-template-editor .ge-status .ge-toggle { margin-left: 0; }
-                #gpp-template-editor .ge-dimensions { grid-column: 1 / 3; }
+                #gpp-template-editor .ge-status { grid-area: 4 / 2; justify-content: flex-end; border-top: 1px solid var(--edge); }
+                #gpp-template-editor .ge-coords { min-width: 100px; text-align: right; }
+                #gpp-template-editor .ge-status .ge-toggle { margin-left: 8px; }
+                #gpp-template-editor .cp-dialog { grid-area: 3 / 1 / -1 / 2; inset: 0; width: 100%; max-height: 100%; }
                 #gpp-template-editor .ge-colors { padding-block: 10px; }
                 #gpp-template-editor .ge-source-controls { flex: 1; }
                 #gpp-template-editor .ge-sort { width: 100%; min-width: 0; }
@@ -12579,7 +12577,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 <canvas class="ge-highlight" aria-hidden="true"></canvas>
             </div>
         </div>
-        <div class="ge-sidebar">
         <div class="ge-row ge-status">
             <span class="ge-dimensions"></span><span class="ge-coords"></span>
             <button class="ge-toggle" title="Show pixel grid at 8× or higher" aria-pressed="true">Grid</button>
@@ -12588,6 +12585,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             <button class="ge-in" aria-label="Zoom in">+</button>
             <button class="ge-fit">Fit</button>
         </div>
+        <div class="ge-sidebar">
         <div class="ge-row ge-colors">
             <div class="ge-ink"><span>Paint</span><button class="ge-picker" aria-haspopup="dialog" aria-label="Choose paint color"></button>
                 <output aria-label="Selected paint color"></output>
@@ -12741,7 +12739,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 const rect = panel.getBoundingClientRect();
                 if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismiss();
             };
-            panel.showModal();
+            if (panel.classList.contains('cp-dialog')) panel.show();
+            else panel.showModal();
         }
 
         function endPreview() {
@@ -12837,8 +12836,16 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             if (tool === 'picker' || tool === 'eraser') selectTool('pencil');
         }
         choose(template.palette[0] ?? 0);
-        picker.onclick = () => openPanel('Choose paint color', el =>
-            gppEditorColorPanel(el, picker.value, value => choose(core.hexToPacked(value)), dismiss));
+        picker.onclick = () => {
+            if (panel) return dismiss();
+            openPanel('Choose paint color', el =>
+                gppEditorColorPanel(el, picker.value, value => choose(core.hexToPacked(value)), dismiss));
+        };
+        dialog.addEventListener('pointerdown', event => {
+            if (!panel?.classList.contains('cp-dialog') || panel.contains(event.target) || picker.contains(event.target)) return;
+            dismiss();
+            if (view.contains(event.target)) event.stopPropagation();
+        }, true);
 
         let fitting = true;
         function scale(next, clientX, clientY, anchor) {
@@ -12895,12 +12902,15 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         footprint.appendChild(stamp);
         sheet.appendChild(footprint);
         let shownBrush;
+        let hoverPointer = null;
         function clearStamp() {
+            hoverPointer = null;
             footprint.style.display = 'none';
         }
         function previewStamp(event, p) {
             if (event.target !== canvas || event.pointerType === 'touch' || event.buttons || stroke ||
                     tool !== 'pencil' || mode() === 'original' || saving || panel) return clearStamp();
+            hoverPointer = event;
             if (shownBrush !== brush) {
                 stamp.setAttribute('d', brush.points.map(({ x, y }) => 'M' + x + ' ' + (-y) + 'h1v1h-1z').join(''));
                 shownBrush = brush;
@@ -12914,8 +12924,14 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         }
         canvas.onpointerleave = clearStamp;
         view.addEventListener('pointerdown', clearStamp, true);
-        view.addEventListener('wheel', clearStamp);
-        view.addEventListener('scroll', clearStamp);
+        function refreshStamp() {
+            if (!hoverPointer) return;
+            const { clientX, clientY } = hoverPointer;
+            if (document.elementFromPoint(clientX, clientY) !== canvas) return clearStamp();
+            move(hoverPointer);
+        }
+        view.addEventListener('wheel', refreshStamp);
+        view.addEventListener('scroll', refreshStamp);
 
         function point(event) {
             const rect = canvas.getBoundingClientRect();

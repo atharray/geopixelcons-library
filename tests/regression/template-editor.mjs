@@ -78,7 +78,10 @@ export async function checkTemplateEditor() {
         check(control('canvas').getBoundingClientRect().height > 0, 'Editor canvas collapsed');
         const surface = control('.ge-view').getBoundingClientRect();
         const side = matchMedia('(min-width: 961px) and (min-height: 541px)').matches;
-        for (const selector of ['.ge-status', '.ge-colors', '.ge-swatches', '.ge-footer']) {
+        const status = control('.ge-status').getBoundingClientRect();
+        check(status.top >= surface.bottom - 1 && Math.abs(status.right - bounds.right) <= 2
+            && Math.abs(status.bottom - bounds.bottom) <= 2, 'Zoom controls should sit at bottom right');
+        for (const selector of ['.ge-colors', '.ge-swatches', '.ge-footer']) {
             const rect = control(selector).getBoundingClientRect();
             check(side ? rect.right <= surface.left + 1 : rect.top >= surface.bottom - 1,
                 selector + ' overlaps the editor surface');
@@ -114,6 +117,9 @@ export async function checkTemplateEditor() {
         const search = control('.ge-search input');
         const initialPaint = paint();
         control('.ge-picker').click();
+        const pickerPanel = control('.cp-dialog');
+        check(!pickerPanel.matches(':modal') && (!side || pickerPanel.getBoundingClientRect().right <= surface.left + 1),
+            'Paint picker should open on the left without a backdrop');
         const presetButtons = [...editor().querySelectorAll('.cp-presets button')];
         check(new Set(presetButtons.map(btn => btn.title)).size === 256, 'Windows 95 preset count');
         const hexColor = control('.cp-hex input');
@@ -223,6 +229,11 @@ export async function checkTemplateEditor() {
         check(previewPath.parentNode.style.display === 'block' && previewPath.getAttribute('transform') === 'translate(6 2)'
             && previewPath.getAttribute('d').includes('M1 -1h1v1h-1z') && previewPath.getAttribute('fill') === '#e35132'
             && canvas.toDataURL() === beforeHover, 'Pencil hover must preview the brush without painting');
+        hover(4, 2, 'mouse');
+        canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100,
+            clientX: area.left + area.width / 2, clientY: area.top + area.height / 2 }));
+        check(previewPath.parentNode.style.display === 'block' && previewPath.getAttribute('transform') === 'translate(4 2)'
+            && canvas.toDataURL() === beforeHover, 'Wheel zoom lost the stationary brush preview or painted');
         canvas.dispatchEvent(new PointerEvent('pointerleave'));
         check(previewPath.parentNode.style.display === 'none', 'Brush preview survived pointer leave');
         hover(6, 2, 'touch');

@@ -1615,7 +1615,7 @@
                 { type: 'added', extensions: ['Ghost++'], text: 'Hover over a color in any template editor palette to highlight matching pixels in cyan and dim the others.' },
                 { type: 'added', extensions: ['Ghost++'], text: 'Hover with Pencil to preview your brush shape and color before painting.' },
                 { type: 'added', extensions: ['Ghost++'], text: 'Click the Paint swatch to choose a color visually, enter hex or RGB values, or pick from 256 Windows 95 presets.' },
-                { type: 'changed', extensions: ['Ghost++'], text: 'The template editor fills your window and moves palettes and controls to the left on wide screens. Fit follows resizing until you zoom in or out.' },
+                { type: 'changed', extensions: ['Ghost++'], text: 'The template editor fills your window. The color picker opens on the left without dimming the canvas. Grid and zoom sit at the bottom right, and the Pencil preview stays under the cursor while zooming.' },
                 { type: 'changed', extensions: ['Misc'], text: 'What’s new now shows updates you missed in the last three months. First-time users see only the latest release.' },
             ]
         },
