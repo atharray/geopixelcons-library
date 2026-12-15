@@ -1625,6 +1625,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             date: '2026-12-14',
             items: [
                 { type: 'added', extensions: ['Ghost++'], text: 'Hover over a color in any template editor palette to highlight matching pixels in cyan and dim the others.' },
+                { type: 'changed', extensions: ['Misc'], text: 'What’s new now shows updates you missed in the last three months. First-time users see only the latest release.' },
             ]
         },
         {
@@ -1769,16 +1770,22 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     function showUpdateAnnouncement() {
         function showIfNew() {
             if (GM_getValue('gpc-announcements-disabled', false)) return;
-            if (GM_getValue('gpc-announcement-version', '') === VERSION) return;
-            showChangelog(true);
+            const last = GM_getValue('gpc-announcement-version', '');
+            let releases = CHANGELOG.slice(0, 1);
+            if (typeof last === 'string' && /^\d+\.\d+\.\d+$/.test(last)) {
+                // Compare versions even if the last one has aged out of the changelog.
+                const newer = version => version.localeCompare(last, 'en', { numeric: true }) > 0;
+                if (!newer(VERSION)) return;
+                releases = recentReleases().filter(release => newer(release.version));
+            }
+            if (releases.length) showChangelog(true, releases);
             GM_setValue('gpc-announcement-version', VERSION);
         }
         if (navigator.locks) return navigator.locks.request('gpc-update-announcement', showIfNew);
         showIfNew();
     }
 
-    function showChangelog(announcement = false) {
-        const releases = announcement ? CHANGELOG.slice(0, 1) : recentReleases();
+    function showChangelog(announcement = false, releases = recentReleases()) {
         const existing = document.getElementById('gpc-changelog-modal');
         if (existing) existing.remove();
 
