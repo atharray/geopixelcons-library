@@ -1,7 +1,7 @@
     // The draft owns its pixels. A stroke only snapshots the blocks it touches,
     // and swapping those blocks back gives us both undo and redo.
-    function gppEditorWord(rgb) {
-        return new Uint32Array(Uint8Array.of(rgb >> 16, rgb >> 8, rgb, 255).buffer)[0];
+    function gppEditorWord(rgb, alpha = 255) {
+        return new Uint32Array(Uint8Array.of(rgb >> 16, rgb >> 8, rgb, alpha).buffer)[0];
     }
 
     function gppEditorDraft(template, core) {
@@ -170,6 +170,17 @@
             left = width; top = height; right = bottom = -1;
         }
 
+        // Pixelator's overlay is separate from draft pixels, history and exports.
+        // Mask colors are annotations, so match the underlying composite there.
+        function highlight(output, rgb, mode) {
+            const source = mode === 'original' || mode === 'edits' ? display : pixels;
+            const match = gppEditorWord(rgb);
+            const cyan = gppEditorWord(0x00ffff, 160), dim = gppEditorWord(0, 120);
+            for (let i = 0; i < source.length; i++) {
+                output[i] = !source[i] ? 0 : source[i] === match ? cyan : dim;
+            }
+        }
+
         // Count both directions. Swapping two colors can leave both totals unchanged.
         function summary() {
             const rows = new Map();
@@ -202,7 +213,7 @@
             return out;
         }
         return {
-            rgba, image, counts, register, draw, fill, revert, finish, travel, render, summary, editCounts,
+            rgba, image, counts, register, draw, fill, revert, finish, travel, render, highlight, summary, editCounts,
             get dirty() { return changed !== 0; },
             get changed() { return changed; },
             get revision() { return revision; },
@@ -375,6 +386,9 @@
             }
             #gpp-template-editor canvas { display: block; width: 100%; height: 100%; max-width: none; touch-action: none; cursor: crosshair; image-rendering: pixelated; }
             #gpp-template-editor canvas.ge-checker { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+            #gpp-template-editor canvas.ge-highlight {
+                position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 100ms;
+            }
             #gpp-template-editor .ge-grid::after {
                 content: ''; position: absolute; inset: 0; pointer-events: none;
                 background-image: linear-gradient(to right, rgba(0,0,0,.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,.22) 1px, transparent 1px);
@@ -475,7 +489,11 @@
             <label><input type="checkbox" class="ge-filled">Fill</label>
         </div>
         <div class="ge-view">
-            <div class="ge-sheet"><canvas aria-label="Template pixels"></canvas><canvas class="ge-checker" aria-hidden="true"></canvas></div>
+            <div class="ge-sheet">
+                <canvas aria-label="Template pixels"></canvas>
+                <canvas class="ge-checker" aria-hidden="true"></canvas>
+                <canvas class="ge-highlight" aria-hidden="true"></canvas>
+            </div>
         </div>
         <div class="ge-row ge-status">
             <span class="ge-dimensions"></span><span class="ge-coords"></span>
@@ -706,7 +724,24 @@
         };
         selectTool('pan');
 
-        const palette = gppEditorPalette(get, core, draft, choose);
+        const overlay = get('.ge-highlight');
+        let highlightImage, highlightWords;
+        function highlight(rgb) {
+            if (rgb === null) {
+                overlay.style.opacity = '0';
+                return;
+            }
+            if (!highlightImage) {
+                overlay.width = width;
+                overlay.height = height;
+                highlightImage = new ImageData(width, height);
+                highlightWords = new Uint32Array(highlightImage.data.buffer);
+            }
+            draft.highlight(highlightWords, rgb, mode());
+            overlay.getContext('2d').putImageData(highlightImage, 0, 0);
+            overlay.style.opacity = '1';
+        }
+        const palette = gppEditorPalette(get, core, draft, choose, highlight);
         function choose(rgb) {
             const color = core.packedToHex(rgb);
             picker.value = color;

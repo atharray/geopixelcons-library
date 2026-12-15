@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.23.0';
+    const VERSION = '2.24.0';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1608,6 +1608,13 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.24.0',
+            date: '2026-12-14',
+            items: [
+                { type: 'added', extensions: ['Ghost++'], text: 'Hover over a color in any template editor palette to highlight matching pixels in cyan and dim the others.' },
+            ]
+        },
         {
             version: '2.23.0',
             date: '2026-12-14',

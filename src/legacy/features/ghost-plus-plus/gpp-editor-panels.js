@@ -8,7 +8,7 @@
         { value: 'byColor', text: 'Sort: Color' },
         { value: 'byColorRev', text: 'Sort: Color reversed' },
     ];
-    function gppEditorPalette(get, core, draft, choose) {
+    function gppEditorPalette(get, core, draft, choose, highlight) {
         const dialog = get('.ge-swatches').closest('dialog');
         const view = get('.ge-swatches');
         const search = get('.ge-search input'), use = get('.ge-use'), clear = get('.ge-clear-search');
@@ -133,13 +133,19 @@
             return hexOf(rgb) + ' · ' + n.toLocaleString() + (n === 1 ? ' pixel' : ' pixels')
                 + (section.key === 'edits' ? ' painted' : '');
         }
-        const hideTip = () => gppPaletteHideTooltip();
+        function hideTip() {
+            highlight(null);
+            gppPaletteHideTooltip();
+        }
         function renderSection(section, box) {
             const { strip, colors } = section;
             const columns = Math.max(1, Math.floor(strip.clientWidth / 20));
             strip.style.height = Math.ceil(colors.length / columns) * 20 + 'px';
             if (!section.el.open) {
-                if (strip.firstChild) strip.replaceChildren();
+                if (strip.firstChild) {
+                    hideTip();
+                    strip.replaceChildren();
+                }
                 section.signature = null;
                 return;
             }
@@ -161,7 +167,10 @@
                     btn.style.background = hexOf(rgb);
                     btn.style.left = (i % columns) * 20 + 'px';
                     btn.style.top = Math.floor(i / columns) * 20 + 'px';
-                    btn.onmouseenter = e => gppPaletteShowTooltip(e, hexOf(rgb), { total: section.pixels(rgb) }, false, dialog);
+                    btn.onmouseenter = e => {
+                        highlight(rgb);
+                        gppPaletteShowTooltip(e, hexOf(rgb), { total: section.pixels(rgb) }, false, dialog);
+                    };
                     btn.onmousemove = gppPaletteMoveTooltip;
                     btn.onmouseleave = hideTip;
                     btn.onclick = () => choose(rgb);

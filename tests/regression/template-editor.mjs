@@ -130,13 +130,22 @@ export async function checkTemplateEditor() {
         swatch(0x703080).dispatchEvent(new MouseEvent('mouseenter', { clientX: 50, clientY: 50 }));
         const tip = editor().querySelector('#gpp-palette-tooltip');
         check(tip && tip.style.display === 'block' && tip.textContent.includes('5 px'), 'Palette hover tooltip');
+        const overlayAt = (x, y) => control('.ge-highlight').getContext('2d').getImageData(x, y, 1, 1).data.join(',');
+        check(control('.ge-highlight').style.opacity === '1' && overlayAt(4, 2) === '0,255,255,160'
+            && overlayAt(0, 0) === '0,0,0,120', 'Image hover should match Pixelator RGBA');
+        check(pixel(canvas, 4, 2) === 0x703080 && paint() === initialPaint && control('.ge-undo').disabled,
+            'Hover modified the image, paint selection or history');
         swatch(0x703080).dispatchEvent(new MouseEvent('mouseleave'));
-        check(tip.style.display === 'none', 'Tooltip stayed open');
+        check(tip.style.display === 'none' && control('.ge-highlight').style.opacity === '0', 'Hover stayed open');
         // The same color can be in Image, Owned and Edits. Searching from
         // Owned should not expand a deliberately collapsed Image section.
         expand('owned', true);
         swatch(0xff0000, 'owned').click();
         stroke('pencil', 0, 0);
+        swatch(0xff0000, 'owned').dispatchEvent(new MouseEvent('mouseenter'));
+        check(overlayAt(0, 0) === '0,255,255,160' && overlayAt(4, 2) === '0,0,0,120', 'Owned hover missed draft');
+        control('.ge-swatches').dispatchEvent(new Event('scroll'));
+        check(control('.ge-highlight').style.opacity === '0', 'Scroll left stale highlight');
         expand('image', false);
         search.value = '#ff0000';
         search.dispatchEvent(new Event('input'));
@@ -194,6 +203,9 @@ export async function checkTemplateEditor() {
         check(pixel(control('canvas'), 1, 3) === 0x0055fa, 'Undo stroke');
         control('.ge-redo').click();
         check(pixel(control('canvas'), 1, 3) === null, 'Redo erase');
+        swatch(0x0055fa, 'edits').dispatchEvent(new MouseEvent('mouseenter'));
+        check(overlayAt(0, 0) === '0,255,255,160' && overlayAt(1, 3) === '0,0,0,0', 'Edits hover shaded transparency');
+        swatch(0x0055fa, 'edits').dispatchEvent(new MouseEvent('mouseleave'));
         color('#ee6956');
         stroke('pencil', 0, 0, 3, 0);
         check(pixel(control('canvas'), 2, 0) === 0xee6956, 'Pencil left gaps');
