@@ -34,8 +34,8 @@ hand. Keep all JavaScript UTF-8 without a BOM.
 
 ## AI Git agreement
 
-AI may inspect, test, create commits, push, and open pull requests, but only
-from an internal branch named `feature/<short-description>`. After the user
+AI may inspect, test, create commits, push, and open pull requests without
+separate confirmation on an internal `feature/<short-description>` branch. After the user
 has tested the immutable preview in Tampermonkey and explicitly says the
 change is approved for release in the current conversation, AI may merge its
 feature PR and the resulting Release Please PR through the normal protected
