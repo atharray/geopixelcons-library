@@ -1,4 +1,4 @@
-/* GeoPixelcons Library v2.23.0 - readable release bundle */
+/* GeoPixelcons Library v2.24.0 - readable release bundle */
 /* The legacy program is intentionally evaluated only when the shell calls boot(). */
 var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const LIBRARY_VERSION = '2.24.0'; // x-release-please-version
@@ -14,7 +14,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 (function () {
     'use strict';
 
-    const VERSION = '2.24.0';
+    const VERSION = '2.25.0';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1620,6 +1620,14 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.25.0',
+            date: '2026-12-15',
+            items: [
+                { type: 'added', extensions: ['Ghost++'], text: 'Switch the editor background between transparent, white and black to check contrast without changing any pixels.' },
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Click the pencil at the bottom left of your template preview in the bottom controls to edit it directly.' },
+            ]
+        },
         {
             version: '2.24.0',
             date: '2026-12-14',
@@ -12396,7 +12404,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             }
             #gpp-template-editor label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; cursor: pointer; }
             #gpp-template-editor input[type=checkbox] { display: inline-block; width: 16px; height: 16px; min-width: 0; margin: 0; padding: 0; accent-color: var(--accent); }
-            #gpp-template-editor .ge-layers { margin-left: auto; display: flex; gap: 12px; }
+            #gpp-template-editor .ge-layers { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+            #gpp-template-editor .ge-background { padding-inline: 4px; }
             #gpp-template-editor .ge-colors { border-top: 1px solid var(--edge); padding-block: 6px; flex-wrap: wrap; }
             #gpp-template-editor .ge-ink { display: flex; align-items: center; gap: 6px; font-weight: 600; }
             #gpp-template-editor .ge-ink output { font: 13px ui-monospace, monospace; }
@@ -12594,6 +12603,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 #gpp-template-editor .ge-tools { flex-wrap: wrap; justify-content: center; }
                 #gpp-template-editor .ge-header strong { white-space: nowrap; }
                 #gpp-template-editor .ge-dimensions { font-size: 11px; }
+                #gpp-template-editor .ge-background { height: 27px; padding-inline: 1px; }
                 #gpp-template-editor .ge-map-bar span { width: 100%; text-align: center; }
                 #gpp-template-editor .ge-stats { display: none; }
                 #gpp-template-editor .ge-footer { font-size: 12px; }
@@ -12618,6 +12628,11 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 <label><input type="checkbox" class="ge-original" checked>Original</label>
                 <label><input type="checkbox" class="ge-edits" checked>Edits</label>
                 <label title="Green for painted, red for erased, white for unchanged"><input type="checkbox" class="ge-mask">Mask</label>
+                <select class="ge-background" aria-label="Canvas background" title="Canvas background (view only)">
+                    <option value="transparent">Transparent</option>
+                    <option value="white">White</option>
+                    <option value="black">Black</option>
+                </select>
             </div>
         </div>
         <div class="ge-popup" hidden>
@@ -12745,6 +12760,13 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const undo = get('.ge-undo'), redo = get('.ge-redo'), save = get('.ge-save');
         const error = get('.ge-error');
         const view = get('.ge-view'), sheet = get('.ge-sheet');
+        // The backdrop lives below the pixel canvas and never enters the draft.
+        const background = get('.ge-background');
+        background.onchange = () => {
+            const transparent = background.value === 'transparent';
+            checker.style.display = transparent ? '' : 'none';
+            sheet.style.backgroundColor = transparent ? '' : background.value;
+        };
         const picker = get('.ge-picker'), hex = get('input[type=text]');
         const grid = get('.ge-toggle'), popup = get('.ge-popup');
         const original = get('.ge-original'), edits = get('.ge-edits'), mask = get('.ge-mask');
@@ -41099,14 +41121,19 @@ if (_settings.profileColorsCollapse) {
                t2()/tc()-themed on purpose, same reasoning either way (dark
                translucent circle, white glyph) reads fine over both. Own
                click listener; z-index:1 keeps it above the menu toggle. */
-            .gpc-pmo-preview-info-btn {
-                position: absolute; top: 2px; right: 2px; z-index: 1;
+            .gpc-pmo-preview-info-btn { top: 2px; right: 2px; }
+            .gpc-pmo-preview-info-btn, .gpc-pmo-preview-frame .gpp-edit-template {
+                position: absolute; z-index: 1;
                 width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%;
                 background: rgba(0,0,0,.55); color: #fff;
                 display: flex; align-items: center; justify-content: center;
                 font-size: 10px; line-height: 1; cursor: pointer;
             }
-            .gpc-pmo-preview-info-btn:hover { background: rgba(0,0,0,.75); }
+            .gpc-pmo-preview-frame .gpp-edit-template {
+                bottom: 2px; left: 2px; width: 22px; height: 22px;
+            }
+            .gpc-pmo-preview-frame .gpp-edit-template svg { width: 14px; height: 14px; }
+            .gpc-pmo-preview-info-btn:hover, .gpc-pmo-preview-frame .gpp-edit-template:hover { background: rgba(0,0,0,.75); }
             /* The larger-preview modal itself (.gpc-preview-modal-*) is
                Ghost++'s own now -- see gpp-preview-modal.js, which injects
                its stylesheet; openTemplatePreviewModal below just delegates. */
@@ -43137,6 +43164,7 @@ if (_settings.profileColorsCollapse) {
                 openTemplatePreviewModal(template);
             });
             previewFrame.appendChild(infoBtn);
+            if (!template.ephemeral) previewFrame.appendChild(gppEditTemplateButton(template));
 
             wrap.appendChild(previewFrame);
             // Safe to call here even though `wrap` itself isn't inserted

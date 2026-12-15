@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.24.0';
+    const VERSION = '2.25.0';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1608,6 +1608,14 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.25.0',
+            date: '2026-12-15',
+            items: [
+                { type: 'added', extensions: ['Ghost++'], text: 'Switch the editor background between transparent, white and black to check contrast without changing any pixels.' },
+                { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Click the pencil at the bottom left of your template preview in the bottom controls to edit it directly.' },
+            ]
+        },
         {
             version: '2.24.0',
             date: '2026-12-14',
