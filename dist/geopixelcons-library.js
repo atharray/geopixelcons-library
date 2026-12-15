@@ -1,4 +1,4 @@
-/* GeoPixelcons Library v2.22.0 - readable release bundle */
+/* GeoPixelcons Library v2.23.0 - readable release bundle */
 /* The legacy program is intentionally evaluated only when the shell calls boot(). */
 var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const LIBRARY_VERSION = '2.23.0'; // x-release-please-version
@@ -14,7 +14,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 (function () {
     'use strict';
 
-    const VERSION = '2.23.0';
+    const VERSION = '2.24.0';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1621,6 +1621,18 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // ============================================================
     const CHANGELOG = [
         {
+            version: '2.24.0',
+            date: '2026-12-14',
+            items: [
+                { type: 'added', extensions: ['Ghost++'], text: 'Hover over a color in any template editor palette to highlight matching pixels in cyan and dim the others.' },
+                { type: 'fixed', extensions: ['Ghost++'], text: 'Large template libraries load faster. Export selected keeps the page responsive while it packs images into JSON.' },
+                { type: 'added', extensions: ['Ghost++'], text: 'Hover with Pencil to preview your brush shape and color before painting.' },
+                { type: 'added', extensions: ['Ghost++'], text: 'Click the Paint swatch to choose a color visually, enter hex or RGB values, or pick from 256 Windows 95 presets.' },
+                { type: 'changed', extensions: ['Ghost++'], text: 'The template editor fills your window. The color picker opens on the left without dimming the canvas. Grid and zoom sit at the bottom right, and the Pencil preview stays under the cursor while zooming.' },
+                { type: 'changed', extensions: ['Misc'], text: 'What’s new now shows updates you missed in the last three months. First-time users see only the latest release.' },
+            ]
+        },
+        {
             version: '2.23.0',
             date: '2026-12-14',
             items: [
@@ -1762,16 +1774,22 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     function showUpdateAnnouncement() {
         function showIfNew() {
             if (GM_getValue('gpc-announcements-disabled', false)) return;
-            if (GM_getValue('gpc-announcement-version', '') === VERSION) return;
-            showChangelog(true);
+            const last = GM_getValue('gpc-announcement-version', '');
+            let releases = CHANGELOG.slice(0, 1);
+            if (typeof last === 'string' && /^\d+\.\d+\.\d+$/.test(last)) {
+                // Compare versions even if the last one has aged out of the changelog.
+                const newer = version => version.localeCompare(last, 'en', { numeric: true }) > 0;
+                if (!newer(VERSION)) return;
+                releases = recentReleases().filter(release => newer(release.version));
+            }
+            if (releases.length) showChangelog(true, releases);
             GM_setValue('gpc-announcement-version', VERSION);
         }
         if (navigator.locks) return navigator.locks.request('gpc-update-announcement', showIfNew);
         showIfNew();
     }
 
-    function showChangelog(announcement = false) {
-        const releases = announcement ? CHANGELOG.slice(0, 1) : recentReleases();
+    function showChangelog(announcement = false, releases = recentReleases()) {
         const existing = document.getElementById('gpc-changelog-modal');
         if (existing) existing.remove();
 
@@ -4152,9 +4170,46 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // gpp-library.js's thumbnail-cache lifetime assumption.
     const gppLegacyDecodeCache = new Map();
 
-    async function gppLegacyDecodeCached(image) {
+    // A lane runs one job at a time and owns its worker. Background loads
+    // cannot overwrite the interactive import's cancellation token.
+    function gppWorkerLane(source) {
+        let worker;
+        let unavailable = false;
+        function close() {
+            if (worker) worker.terminate();
+            worker = null;
+        }
+        async function run(message, fallback) {
+            if (!unavailable) {
+                try {
+                    if (!worker) {
+                        const url = URL.createObjectURL(new Blob([source()], { type: 'text/javascript' }));
+                        try { worker = new Worker(url); } finally { URL.revokeObjectURL(url); }
+                    }
+                    return await new Promise((resolve, reject) => {
+                        worker.onmessage = ({ data }) => {
+                            if (data.type === 'complete') resolve(data);
+                            // An invalid image shouldn't disable the worker for later rows.
+                            if (data.type === 'error') reject(Object.assign(new Error(data.message), { jobFailed: true }));
+                        };
+                        worker.onerror = worker.onmessageerror = reject;
+                        worker.postMessage(message);
+                    });
+                } catch (error) {
+                    close();
+                    unavailable = !error.jobFailed;
+                    console.warn('[GeoPixelcons++] Background worker failed, using browser fallback.', error);
+                }
+            }
+            return fallback();
+        }
+        return { run, close };
+    }
+
+    async function gppLegacyDecodeCached(image, lane) {
         if (image.hash && gppLegacyDecodeCache.has(image.hash)) return gppLegacyDecodeCache.get(image.hash);
-        const decoded = await gppDecodeImageBlob(image.blob);
+        const decoded = await lane.run({ type: 'ingest', file: image.blob }, () => gppIngestOnMainThread(image.blob, null, true));
+        if (!ArrayBuffer.isView(decoded.indices)) gppUnpackDecoded(decoded);
         if (image.hash) gppLegacyDecodeCache.set(image.hash, decoded);
         return decoded;
     }
@@ -4172,25 +4227,17 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // whole library load.
     async function gppLoadSharedLibraryTemplates(stateById) {
         const images = await gppLegacyListImages();
-        // Serial, not parallel: gppIngestViaWorker's cancellation bookkeeping
-        // (gppIngestToken/gppIngestOperation) is a SINGLE shared module-level
-        // slot, designed for "at most one in-flight ingest, cancellable via
-        // one Cancel button" — not per-call. Firing several decodes
-        // concurrently (tried once, reverted) makes every earlier call's
-        // captured token stop matching gppIngestToken the moment a later
-        // call increments it, so its worker's onmessage guard
-        // (`if (gppIngestToken !== token) return;`) silently drops every
-        // message for every decode but the last one — their promises never
-        // resolve, and this whole function (and therefore Ghost++'s init)
-        // hangs forever whenever the shared library has more than one
-        // template. Loading templates one at a time is the correctness
-        // requirement here, not just an incidental original choice.
+        const lane = gppWorkerLane(gppBuildIngestWorkerSource);
+        const live = new Set(images.map(image => image.hash));
+        for (const hash of gppLegacyDecodeCache.keys()) {
+            if (!live.has(hash)) gppLegacyDecodeCache.delete(hash);
+        }
         const results = [];
         for (const image of images) {
             const templateId = 'legacy_' + image.id;
             const state = stateById.get(templateId) || {};
             try {
-                const decoded = await gppLegacyDecodeCached(image);
+                const decoded = await gppLegacyDecodeCached(image, lane);
                 const core2 = gppCreateCore();
                 results.push({
                     id: templateId,
@@ -4231,6 +4278,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 console.error('[GeoPixelcons++] Ghost++: failed to decode shared history image "' + (image.name || image.id) + '".', err);
             }
         }
+        lane.close();
         return results;
     }
 
@@ -4472,7 +4520,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 
     // Cancellable, yielding main-thread fallback used only when the Worker
     // path itself fails to construct (e.g. blob-URL Workers blocked by CSP).
-    async function gppIngestOnMainThread(file, onProgress) {
+    async function gppIngestOnMainThread(file, onProgress, background = false) {
         const core = gppCreateCore();
         const bitmap = await createImageBitmap(file);
         const canvas = document.createElement('canvas');
@@ -4485,9 +4533,9 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         let width = canvas.width, height = canvas.height;
         const decoded = core.decodePositionHeader(rgba, width, height);
         rgba = decoded.rgba; width = decoded.width; height = decoded.height;
-        const token = ++gppIngestToken;
+        const token = background ? null : ++gppIngestToken;
         const indexed = await core.indexRgbaAsync(rgba, width, height, {
-            isCancelled: () => gppIngestToken !== token,
+            isCancelled: () => !background && gppIngestToken !== token,
             onProgress: (fraction, label) => onProgress && onProgress(0.05 + fraction * 0.94, label),
         });
         return {
@@ -4503,14 +4551,18 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // the Worker/main-thread fallback logic. `blob` need not be a real
     // File (a plain Blob decodes identically); the caller supplies its own
     // name/id/persistence semantics.
+    function gppUnpackDecoded(result) {
+        result.indices = gppCreateCore().makeIndexArray(result.indexType, 0, result.indices);
+        result.palette = new Uint32Array(result.palette);
+        result.counts = new Uint32Array(result.counts);
+        result.mask = new Uint32Array(result.mask);
+    }
+
     async function gppDecodeImageBlob(blob, onProgress) {
         let result;
         try {
             result = await gppIngestViaWorker(blob, onProgress);
-            result.indices = gppCreateCore().makeIndexArray(result.indexType, 0, result.indices);
-            result.palette = new Uint32Array(result.palette);
-            result.counts = new Uint32Array(result.counts);
-            result.mask = new Uint32Array(result.mask);
+            gppUnpackDecoded(result);
         } catch (workerError) {
             console.warn('[GeoPixelcons++] Ghost++: Worker ingest failed, falling back to main thread.', workerError);
             result = await gppIngestOnMainThread(blob, onProgress);
@@ -4970,8 +5022,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // the base64 JSON export below and by the shared-library write-back
     // path for Ghost++'s own JSON-format import (gpp-legacy-bridge.js has
     // no raw source blob for that shape, only decoded fields).
-    async function gppEncodeTemplateToPngBlob(template) {
-        const core = gppCreateCore();
+    async function gppEncodeTemplateToPngBlob(template, core = gppCreateCore(), background = false) {
         let rgba = core.indexedToRgba(template.indices, template.indexType, template.palette);
         let width = template.width;
         let height = template.height;
@@ -4981,47 +5032,46 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             width = encoded.width;
             height = encoded.height;
         }
-        const canvas = document.createElement('canvas');
+        const canvas = background ? new OffscreenCanvas(width, height) : document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.putImageData(new ImageData(rgba, width, height), 0, 0);
-        return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (background) return canvas.convertToBlob({ type: 'image/png' });
+        return new Promise((resolve, reject) => canvas.toBlob(blob =>
+            blob ? resolve(blob) : reject(new Error('PNG encoding failed.')), 'image/png'));
     }
 
-    // Blob -> base64 via the browser's own native FileReader encoder rather
-    // than a manual arrayBuffer()+Uint8Array+chunked-String.fromCharCode+
-    // btoa() pipeline — this is exactly what the legacy Ghost Template
-    // Manager's own exportToZip/exportSelectedToJson
-    // (ghost-template-manager.js's blobToBase64) has always done, and is
-    // the real fix for "export is slow": the manual chunked-loop approach
-    // spends real main-thread time building up a giant intermediate JS
-    // string one 32K chunk at a time before btoa() even starts, where
-    // FileReader hands the whole conversion to the browser's own
-    // (non-JS-interpreter) implementation in one call.
-    function gppBlobToBase64(blob) {
-        return new Promise((resolve, reject) => {
+    // Encode a complete row off-thread. A Blob crosses the worker boundary
+    // without cloning a large base64 string into the page's JS heap.
+    async function gppExportRow(template, metadata, core, encode, background) {
+        const png = await encode(template, core, background);
+        const hash = core.templateHash(template.indices, template.palette, template.width, template.height);
+        const imageData = await new Promise((resolve, reject) => {
             const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result.split(',')[1]);
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
+            reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(png);
         });
+        return new Blob([JSON.stringify({ ...metadata, hash, templateId: hash, imageData })]);
     }
 
-    async function gppTemplateToBase64Png(template) {
-        const blob = await gppEncodeTemplateToPngBlob(template);
-        return gppBlobToBase64(blob);
+    function gppExportWorker(createCore, encode, buildRow) {
+        const core = createCore();
+        self.onmessage = async ({ data }) => {
+            try {
+                const row = await buildRow(data.template, data.metadata, core, encode, true);
+                self.postMessage({ type: 'complete', row });
+            } catch (error) {
+                self.postMessage({ type: 'error', message: error.message });
+            }
+        };
     }
 
-    // Small batches, not a single unbounded Promise.all — each template's
-    // PNG re-encode (gppEncodeTemplateToPngBlob) has no shared mutable
-    // state (its own <canvas>, its own FileReader), so running a few at
-    // once is safe unlike gppIngestViaWorker's single-shared-token design
-    // (see gppLoadSharedLibraryTemplates' own comment on why THAT one must
-    // stay serial) — but encoding dozens of large templates fully in
-    // parallel would still spike memory/GPU pressure for no real gain past
-    // a handful at a time.
-    const GPP_EXPORT_BATCH_SIZE = 4;
+    function gppExportWorkerSource() {
+        return ';(' + gppExportWorker.toString() + ')(' + gppCreateCore.toString() + ',' +
+            gppEncodeTemplateToPngBlob.toString() + ',' + gppExportRow.toString() + ');';
+    }
 
     // Bulk export (Manage Templates modal's "Export selected") — ONE file
     // covering every selected template, in the same
@@ -5037,37 +5087,51 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const core = gppCreateCore();
         const directory = gppDirectory;
         const folderPaths = folders.map(folder => gppFolderChain(folder.id, directory).map(f => f.name));
+        // Two independent encoders bound peak canvas memory. Keep selection
+        // order even when a smaller image finishes before an earlier one.
         const images = new Array(templates.length);
-        let completed = 0;
-        for (let start = 0; start < templates.length; start += GPP_EXPORT_BATCH_SIZE) {
-            const batch = templates.slice(start, start + GPP_EXPORT_BATCH_SIZE);
-            const encoded = await Promise.all(batch.map(template => gppTemplateToBase64Png(template)));
-            batch.forEach((template, i) => {
-                const hash = core.templateHash(template.indices, template.palette, template.width, template.height);
-                images[start + i] = {
-                    id: start + i + 1,
-                    name: template.name || 'Untitled template',
-                    folderPath: gppExportFolderPath(template, directory),
-                    date: Date.now(),
-                    hash,
-                    templateId: hash,
-                    imageData: encoded[i],
-                    mimeType: 'image/png',
-                    lastPaintLayer: template.lastPaintLayer || 'World',
-                    position: template.position || null,
-                    groupNoise: !!template.groupNoise,
-                };
-                completed++;
-                if (onProgress) onProgress(completed / templates.length, 'Exporting ' + (template.name || 'template'));
-            });
+        let next = 0, completed = 0;
+        async function encodeNext() {
+            const lane = gppWorkerLane(gppExportWorkerSource);
+            try {
+                while (next < templates.length) {
+                    const index = next++;
+                    const item = templates[index];
+                    const { indices, indexType, palette, width, height, position } = item;
+                    const template = { indices, indexType, palette, width, height, position };
+                    const metadata = {
+                        id: index + 1,
+                        name: item.name || 'Untitled template',
+                        folderPath: gppExportFolderPath(item, directory),
+                        date: Date.now(),
+                        mimeType: 'image/png',
+                        lastPaintLayer: item.lastPaintLayer || 'World',
+                        position: position || null,
+                        groupNoise: !!item.groupNoise,
+                    };
+                    const { row } = await lane.run({ template, metadata }, async () => ({
+                        row: await gppExportRow(template, metadata, core, gppEncodeTemplateToPngBlob, false),
+                    }));
+                    images[index] = row;
+                    completed++;
+                    if (onProgress) onProgress(completed / templates.length, 'Exporting ' + metadata.name);
+                }
+            } catch (error) {
+                next = templates.length;
+                throw error;
+            } finally {
+                lane.close();
+            }
         }
-        const payload = {
-            version: '1.0',
-            exportDate: new Date().toISOString(),
-            folderPaths,
-            images,
-        };
-        const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        await Promise.all(Array.from({ length: Math.min(2, templates.length) }, encodeNext));
+        const header = JSON.stringify({ version: '1.0', exportDate: new Date().toISOString(), folderPaths });
+        const parts = [header.slice(0, -1) + ',"images":['];
+        images.forEach((row, i) => {
+            if (i) parts.push(',');
+            parts.push(row);
+        });
+        parts.push(']}');
+        const blob = new Blob(parts, { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -7333,8 +7397,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // since it only does real GPU/canvas work when a resource is
     // missing or its indices/palette reference (transform/flip/rotate
     // creates a fresh array) or dimensions changed.
-    function gppRendererReconcile(state, templates) {
-        const ids = new Set(templates.map(t => t.id));
+    function gppRendererReconcile(state, visible, templates) {
+        const ids = new Set(visible.map(t => t.id));
         for (const id of Array.from(state.resources.keys())) {
             if (!ids.has(id)) gppRendererRemoveTemplateResource(state, id);
         }
@@ -7523,18 +7587,27 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             .slice()
             .sort((a, b) => a.order - b.order);
 
-        gppRendererReconcile(state, templates);
+        // Project once, before any texture uploads. Keep existing resources
+        // while panning, but don't allocate offscreen images on startup.
+        const rects = new Map();
+        const onscreen = templates.filter(template => {
+            const rect = gppRendererProjectTemplate(state.map, turf, grid, template);
+            if (!gppRendererViewportIntersects(rect, viewport.cssWidth, viewport.cssHeight)) return false;
+            rects.set(template, rect);
+            return true;
+        });
+        gppRendererReconcile(state, templates, onscreen);
 
         const settings = gppSettings;
 
-        if (state.gl) gppRendererDrawWebGl(state, viewport, templates, grid, turf, settings);
-        else if (state.ctx2d) gppRendererDrawCanvas2d(state, viewport, templates, grid, turf, settings);
+        if (state.gl) gppRendererDrawWebGl(state, viewport, onscreen, rects, settings);
+        else if (state.ctx2d) gppRendererDrawCanvas2d(state, viewport, onscreen, rects, settings);
 
         // Markers go on top of every template's dots, in the same frame.
         gppRendererDrawErrors(state, viewport, grid, turf, settings, zoom);
     }
 
-    function gppRendererDrawWebGl(state, viewport, templates, grid, turf, settings) {
+    function gppRendererDrawWebGl(state, viewport, templates, rects, settings) {
         const gl = state.gl;
         gl.useProgram(state.program);
         gl.bindBuffer(gl.ARRAY_BUFFER, state.vertexBuffer);
@@ -7550,8 +7623,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             if (effectiveOpacity <= 0) continue; // requirement 4: 0 opacity is fully invisible — skip the draw entirely
             const resource = state.resources.get(template.id);
             if (!resource) continue;
-            const rect = gppRendererProjectTemplate(state.map, turf, grid, template);
-            if (!gppRendererViewportIntersects(rect, viewport.cssWidth, viewport.cssHeight)) continue; // requirement 5: cull
+            const rect = rects.get(template);
 
             gl.uniform4f(loc('u_rect'), rect.x, rect.y, rect.width, rect.height);
             gl.uniform1f(loc('u_opacity'), effectiveOpacity);
@@ -7568,7 +7640,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         }
     }
 
-    function gppRendererDrawCanvas2d(state, viewport, templates, grid, turf, settings) {
+    function gppRendererDrawCanvas2d(state, viewport, templates, rects, settings) {
         const ctx = state.ctx2d;
         for (const template of templates) {
             // gpp-placement.js's "Preview" button — a transient view aid,
@@ -7579,8 +7651,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             if (effectiveOpacity <= 0) continue; // requirement 4
             const resource = state.resources.get(template.id);
             if (!resource) continue;
-            const rect = gppRendererProjectTemplate(state.map, turf, grid, template);
-            if (!gppRendererViewportIntersects(rect, viewport.cssWidth, viewport.cssHeight)) continue; // requirement 5: cull
+            const rect = rects.get(template);
 
             ctx.globalAlpha = effectiveOpacity;
 
@@ -11376,7 +11447,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         { value: 'byColor', text: 'Sort: Color' },
         { value: 'byColorRev', text: 'Sort: Color reversed' },
     ];
-    function gppEditorPalette(get, core, draft, choose) {
+    function gppEditorPalette(get, core, draft, choose, highlight) {
         const dialog = get('.ge-swatches').closest('dialog');
         const view = get('.ge-swatches');
         const search = get('.ge-search input'), use = get('.ge-use'), clear = get('.ge-clear-search');
@@ -11501,13 +11572,19 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             return hexOf(rgb) + ' · ' + n.toLocaleString() + (n === 1 ? ' pixel' : ' pixels')
                 + (section.key === 'edits' ? ' painted' : '');
         }
-        const hideTip = () => gppPaletteHideTooltip();
+        function hideTip() {
+            highlight(null);
+            gppPaletteHideTooltip();
+        }
         function renderSection(section, box) {
             const { strip, colors } = section;
             const columns = Math.max(1, Math.floor(strip.clientWidth / 20));
             strip.style.height = Math.ceil(colors.length / columns) * 20 + 'px';
             if (!section.el.open) {
-                if (strip.firstChild) strip.replaceChildren();
+                if (strip.firstChild) {
+                    hideTip();
+                    strip.replaceChildren();
+                }
                 section.signature = null;
                 return;
             }
@@ -11529,7 +11606,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                     btn.style.background = hexOf(rgb);
                     btn.style.left = (i % columns) * 20 + 'px';
                     btn.style.top = Math.floor(i / columns) * 20 + 'px';
-                    btn.onmouseenter = e => gppPaletteShowTooltip(e, hexOf(rgb), { total: section.pixels(rgb) }, false, dialog);
+                    btn.onmouseenter = e => {
+                        highlight(rgb);
+                        gppPaletteShowTooltip(e, hexOf(rgb), { total: section.pixels(rgb) }, false, dialog);
+                    };
                     btn.onmousemove = gppPaletteMoveTooltip;
                     btn.onmouseleave = hideTip;
                     btn.onclick = () => choose(rgb);
@@ -11590,6 +11670,133 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 if (dialog.querySelector('#gpp-palette-tooltip')) gppPaletteEnsureTooltipEl();
             },
         };
+    }
+
+    // Windows 95 8-bit palette reconstruction, in original index order.
+    // https://lospec.com/palette-list/windows-95-256-colours
+    function gppEditorColorPanel(panel, initial, apply, dismiss) {
+        const presets = `
+            000000 800000 008000 808000 000080 800080 008080 C0C0C0 C0DCC0 A6CAF0 2A3FAA 2A3FFF 2A5F00 2A5F55 2A5FAA 2A5FFF
+            2A7F00 2A7F55 2A7FAA 2A7FFF 2A9F00 2A9F55 2A9FAA 2A9FFF 2ABF00 2ABF55 2ABFAA 2ABFFF 2ADF00 2ADF55 2ADFAA 2ADFFF
+            2AFF00 2AFF55 2AFFAA 2AFFFF 550000 550055 5500AA 5500FF 551F00 551F55 551FAA 551FFF 553F00 553F55 553FAA 553FFF
+            555F00 555F55 555FAA 555FFF 557F00 557F55 557FAA 557FFF 559F00 559F55 559FAA 559FFF 55BF00 55BF55 55BFAA 55BFFF
+            55DF00 55DF55 55DFAA 55DFFF 55FF00 55FF55 55FFAA 55FFFF 7F0000 7F0055 7F00AA 7F00FF 7F1F00 7F1F55 7F1FAA 7F1FFF
+            7F3F00 7F3F55 7F3FAA 7F3FFF 7F5F00 7F5F55 7F5FAA 7F5FFF 7F7F00 7F7F55 7F7FAA 7F7FFF 7F9F00 7F9F55 7F9FAA 7F9FFF
+            7FBF00 7FBF55 7FBFAA 7FBFFF 7FDF00 7FDF55 7FDFAA 7FDFFF 7FFF00 7FFF55 7FFFAA 7FFFFF AA0000 AA0055 AA00AA AA00FF
+            AA1F00 AA1F55 AA1FAA AA1FFF AA3F00 AA3F55 AA3FAA AA3FFF AA5F00 AA5F55 AA5FAA AA5FFF AA7F00 AA7F55 AA7FAA AA7FFF
+            AA9F00 AA9F55 AA9FAA AA9FFF AABF00 AABF55 AABFAA AABFFF AADF00 AADF55 AADFAA AADFFF AAFF00 AAFF55 AAFFAA AAFFFF
+            D40000 D40055 D400AA D400FF D41F00 D41F55 D41FAA D41FFF D43F00 D43F55 D43FAA D43FFF D45F00 D45F55 D45FAA D45FFF
+            D47F00 D47F55 D47FAA D47FFF D49F00 D49F55 D49FAA D49FFF D4BF00 D4BF55 D4BFAA D4BFFF D4DF00 D4DF55 D4DFAA D4DFFF
+            D4FF00 D4FF55 D4FFAA D4FFFF FF0055 FF00AA FF1F00 FF1F55 FF1FAA FF1FFF FF3F00 FF3F55 FF3FAA FF3FFF FF5F00 FF5F55
+            FF5FAA FF5FFF FF7F00 FF7F55 FF7FAA FF7FFF FF9F00 FF9F55 FF9FAA FF9FFF FFBF00 FFBF55 FFBFAA FFBFFF FFDF00 FFDF55
+            FFDFAA FFDFFF FFFF55 FFFFAA CCCCFF FFCCFF 33FFFF 66FFFF 99FFFF CCFFFF 007F00 007F55 007FAA 007FFF 009F00 009F55
+            009FAA 009FFF 00BF00 00BF55 00BFAA 00BFFF 00DF00 00DF55 00DFAA 00DFFF 00FF55 00FFAA 2A0000 2A0055 2A00AA 2A00FF
+            2A1F00 2A1F55 2A1FAA 2A1FFF 2A3F00 2A3F55 FFFBF0 A0A0A4 808080 FF0000 00FF00 FFFF00 0000FF FF00FF 00FFFF FFFFFF
+        `.trim().split(/\s+/);
+        panel.classList.add('cp-dialog');
+        panel.innerHTML = `
+            <div class="cp-head"><strong>Choose paint color</strong>
+                <span class="cp-sample"><i title="Current"></i><i title="New"></i></span>
+            </div>
+            <div class="cp-layout">
+                <div>
+                    <div class="cp-field" aria-label="Saturation and brightness"><i class="cp-dot"></i></div>
+                    <input class="cp-hue" type="range" min="0" max="360" step="1" aria-label="Hue">
+                    <div class="cp-fields">
+                        <label class="cp-hex">Hex #<input spellcheck="false" autocomplete="off" aria-label="Hex color"></label>
+                        ${['R','G','B'].map(c => '<label>' + c + '<input type="number" min="0" max="255" step="1" inputmode="numeric" aria-label="' + c + '"></label>').join('')}
+                    </div>
+                </div>
+                <div><b>Windows 95</b> · 256 colors<div class="cp-presets" role="group" aria-label="Windows 95 colors"></div></div>
+            </div>
+            <div class="cp-actions"><button class="cp-cancel">Cancel</button><button class="cp-ok ge-primary">Use color</button></div>`;
+        const field = panel.querySelector('.cp-field');
+        const dot = panel.querySelector('.cp-dot');
+        const hue = panel.querySelector('.cp-hue');
+        const [hex, ...channels] = Array.from(panel.querySelectorAll('.cp-fields input'));
+        const grid = panel.querySelector('.cp-presets');
+        const ok = panel.querySelector('.cp-ok');
+        const [before, after] = Array.from(panel.querySelectorAll('.cp-sample i'));
+        before.style.background = initial;
+        let h = 0, s = 0, v = 0, value = initial;
+        const buttons = presets.map(code => {
+            const btn = document.createElement('button');
+            btn.title = '#' + code;
+            btn.setAttribute('aria-label', btn.title);
+            btn.style.background = btn.title;
+            btn.onclick = () => setHex(code);
+            grid.appendChild(btn);
+            return btn;
+        });
+        let selected;
+        function sync(rgb, editing = undefined) {
+            value = '#' + rgb.map(n => n.toString(16).padStart(2, '0')).join('').toUpperCase();
+            after.style.background = value;
+            if (editing !== hex) hex.value = value.slice(1);
+            channels.forEach((input, i) => { if (input !== editing) input.value = String(rgb[i]); });
+            hue.value = String(h);
+            field.style.backgroundColor = 'hsl(' + h + ' 100% 50%)';
+            dot.style.left = s * 100 + '%';
+            dot.style.top = (1 - v) * 100 + '%';
+            ok.disabled = false;
+            for (const input of [hex, ...channels]) input.removeAttribute('aria-invalid');
+            const index = presets.indexOf(value.slice(1, 7));
+            if (selected) { selected.tabIndex = -1; selected.removeAttribute('aria-pressed'); }
+            selected = buttons[index];
+            buttons[0].tabIndex = selected ? -1 : 0;
+            if (selected) { selected.tabIndex = 0; selected.setAttribute('aria-pressed', 'true'); }
+        }
+        function fromRgb(rgb, editing = undefined) {
+            const [r, g, b] = rgb;
+            const max = Math.max(r, g, b), delta = max - Math.min(r, g, b);
+            if (delta) {
+                const sector = max === r ? (g - b) / delta : max === g ? 2 + (b - r) / delta : 4 + (r - g) / delta;
+                h = (sector * 60 + 360) % 360;
+            }
+            s = max ? delta / max : 0;
+            v = max / 255;
+            sync(rgb, editing);
+        }
+        function setHex(code, editing = undefined) {
+            const rgb = code.match(/../g).map(pair => parseInt(pair, 16));
+            fromRgb(rgb, editing);
+        }
+        function fromHsv() {
+            const rgb = [5, 3, 1].map(offset => {
+                const k = (offset + h / 60) % 6;
+                return Math.round(255 * v * (1 - s * Math.max(0, Math.min(k, 4 - k, 1))));
+            });
+            sync(rgb);
+        }
+        function pick(e) {
+            const box = field.getBoundingClientRect();
+            s = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
+            v = 1 - Math.max(0, Math.min(1, (e.clientY - box.top) / box.height));
+            fromHsv();
+        }
+        field.onpointerdown = e => {
+            if (!e.isPrimary || e.button !== 0) return;
+            field.setPointerCapture(e.pointerId);
+            pick(e);
+        };
+        field.onpointermove = e => { if (field.hasPointerCapture(e.pointerId)) pick(e); };
+        hue.oninput = () => { h = hue.valueAsNumber; fromHsv(); };
+        hex.oninput = () => {
+            const code = hex.value.trim().replace(/^#/, '').toUpperCase();
+            if (hex.value !== code) hex.value = code;
+            if (/^[A-F0-9]{6}$/.test(code)) setHex(code, hex);
+            else { hex.setAttribute('aria-invalid', 'true'); ok.disabled = true; }
+        };
+        for (const input of channels) input.oninput = () => {
+            for (const c of channels) c.setAttribute('aria-invalid', String(!/^\d{1,3}$/.test(c.value) || !c.validity.valid));
+            ok.disabled = channels.some(c => c.getAttribute('aria-invalid') === 'true');
+            if (!ok.disabled) fromRgb(channels.map(c => c.valueAsNumber), input);
+        };
+        for (const btn of buttons) btn.tabIndex = -1;
+        setHex(initial.slice(1));
+        hex.autofocus = true;
+        ok.onclick = () => { apply(value); dismiss(); };
+        panel.querySelector('.cp-cancel').onclick = dismiss;
     }
 
     // Template brushes use the site's center-relative coordinates (Y up).
@@ -11857,8 +12064,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 
     // The draft owns its pixels. A stroke only snapshots the blocks it touches,
     // and swapping those blocks back gives us both undo and redo.
-    function gppEditorWord(rgb) {
-        return new Uint32Array(Uint8Array.of(rgb >> 16, rgb >> 8, rgb, 255).buffer)[0];
+    function gppEditorWord(rgb, alpha = 255) {
+        return new Uint32Array(Uint8Array.of(rgb >> 16, rgb >> 8, rgb, alpha).buffer)[0];
     }
 
     function gppEditorDraft(template, core) {
@@ -12027,6 +12234,17 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             left = width; top = height; right = bottom = -1;
         }
 
+        // Pixelator's overlay is separate from draft pixels, history and exports.
+        // Mask colors are annotations, so match the underlying composite there.
+        function highlight(output, rgb, mode) {
+            const source = mode === 'original' || mode === 'edits' ? display : pixels;
+            const match = gppEditorWord(rgb);
+            const cyan = gppEditorWord(0x00ffff, 160), dim = gppEditorWord(0, 120);
+            for (let i = 0; i < source.length; i++) {
+                output[i] = !source[i] ? 0 : source[i] === match ? cyan : dim;
+            }
+        }
+
         // Count both directions. Swapping two colors can leave both totals unchanged.
         function summary() {
             const rows = new Map();
@@ -12059,7 +12277,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             return out;
         }
         return {
-            rgba, image, counts, register, draw, fill, revert, finish, travel, render, summary, editCounts,
+            rgba, image, counts, register, draw, fill, revert, finish, travel, render, highlight, summary, editCounts,
             get dirty() { return changed !== 0; },
             get changed() { return changed; },
             get revision() { return revision; },
@@ -12134,7 +12352,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 --sub: ${t2('#52647e', '#bac2de')}; --tile: ${t2('#e2e8f0', '#45475a')};
                 color: ${t2('#17233b', '#f5f5f5')}; background: ${t2('#ffffff', '#1e1e2e')};
                 color-scheme: ${t2('light', 'dark')}; font: 13px/1.4 system-ui, sans-serif;
-                width: min(1040px, 96vw); height: min(800px, 94dvh); max-width: none; max-height: none;
+                box-sizing: border-box; max-width: none; max-height: none;
+                width: calc(100vw - 24px); height: calc(100dvh - 24px);
                 display: flex; flex-direction: column; padding: 0; margin: auto; position: fixed; inset: 0;
                 border-radius: 14px; border: 1px solid var(--edge); overflow: hidden;
                 box-shadow: 0 18px 60px rgba(0,0,0,.34);
@@ -12181,7 +12400,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             #gpp-template-editor .ge-colors { border-top: 1px solid var(--edge); padding-block: 6px; flex-wrap: wrap; }
             #gpp-template-editor .ge-ink { display: flex; align-items: center; gap: 6px; font-weight: 600; }
             #gpp-template-editor .ge-ink output { font: 13px ui-monospace, monospace; }
-            #gpp-template-editor input[type=color] { padding: 2px; width: 34px; }
+            #gpp-template-editor .ge-picker { width: 34px; box-shadow: inset 0 0 0 3px var(--soft); }
             #gpp-template-editor .ge-search {
                 display: flex; flex: 1 1 170px; align-items: center; height: 33px; min-width: 0;
                 padding: 0 5px 0 9px; border-radius: 7px; border: 1px solid var(--edge);
@@ -12232,6 +12451,9 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             }
             #gpp-template-editor canvas { display: block; width: 100%; height: 100%; max-width: none; touch-action: none; cursor: crosshair; image-rendering: pixelated; }
             #gpp-template-editor canvas.ge-checker { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+            #gpp-template-editor canvas.ge-highlight {
+                position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 100ms;
+            }
             #gpp-template-editor .ge-grid::after {
                 content: ''; position: absolute; inset: 0; pointer-events: none;
                 background-image: linear-gradient(to right, rgba(0,0,0,.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,.22) 1px, transparent 1px);
@@ -12252,6 +12474,44 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             }
             #gpp-template-editor .ge-sub::backdrop { background: rgba(0,0,0,.48); }
             #gpp-template-editor .ge-sub .ge-row { padding-inline: 0; flex-wrap: wrap; }
+            #gpp-template-editor .cp-dialog {
+                position: absolute; inset: 6px auto auto 6px; margin: 0; z-index: 10;
+                width: min(390px, 96%); max-height: calc(100% - 12px); overflow: auto;
+            }
+            #gpp-template-editor .cp-layout { display: grid; grid-template-columns: 1fr; gap: 12px; }
+            #gpp-template-editor .cp-layout > div { min-width: 0; }
+            #gpp-template-editor .cp-head, #gpp-template-editor .cp-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+            #gpp-template-editor .cp-head { margin-bottom: 12px; }
+            #gpp-template-editor .cp-actions { justify-content: flex-end; margin-top: 6px; position: sticky; bottom: 0; padding: 6px 0; background: var(--panel); z-index: 2; }
+            #gpp-template-editor .cp-sample { width: 88px; height: 32px; display: flex; border: 1px solid var(--edge); overflow: hidden; border-radius: 6px; }
+            #gpp-template-editor .cp-sample i { flex: 1; }
+            #gpp-template-editor .cp-field {
+                height: clamp(105px, 15dvh, 150px); position: relative; cursor: crosshair; touch-action: none;
+                border-radius: 6px; background-image: linear-gradient(transparent, black), linear-gradient(to right, white, transparent);
+            }
+            #gpp-template-editor .cp-dot {
+                position: absolute; width: 13px; height: 13px; border: 2px solid white; border-radius: 50%;
+                transform: translate(-50%, -50%); box-shadow: 0 0 0 1px black, inset 0 0 0 1px black; pointer-events: none;
+            }
+            #gpp-template-editor .cp-dialog .cp-hue {
+                display: block; appearance: none; width: 100%; height: 16px; margin: 14px 0; padding: 0;
+                border-radius: 8px; border: 0; touch-action: none;
+                background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red);
+            }
+            #gpp-template-editor .cp-hue::-webkit-slider-thumb { appearance: none; width: 10px; height: 21px; background: transparent; border-radius: 4px; border: 2px solid white; box-shadow: 0 0 0 1px black; }
+            #gpp-template-editor .cp-hue::-moz-range-thumb { width: 7px; height: 18px; background: transparent; border: 2px solid white; box-shadow: 0 0 0 1px black; }
+            #gpp-template-editor .cp-fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+            #gpp-template-editor .cp-fields label { display: flex; align-items: center; gap: 5px; color: var(--sub); }
+            #gpp-template-editor .cp-fields input { flex: 1; min-width: 0; width: 0; font: 13px ui-monospace, monospace; padding-inline: 5px; }
+            #gpp-template-editor .cp-fields input[type=number] { appearance: textfield; }
+            #gpp-template-editor .cp-fields input::-webkit-inner-spin-button { appearance: none; }
+            #gpp-template-editor .cp-fields input[aria-invalid=true] { border-color: var(--bad); }
+            #gpp-template-editor .cp-hex { grid-column: 1 / -1; }
+            #gpp-template-editor .cp-presets { display: grid; grid-template-columns: repeat(16,minmax(0,1fr)); margin-top: 8px; }
+            #gpp-template-editor .cp-presets button { border: 0; border-radius: 0; min-width: 0; padding: 0; width: 100%; height: auto; aspect-ratio: 1; }
+            #gpp-template-editor .cp-presets button:is(:hover,:focus-visible,[aria-pressed=true]) { outline: 2px solid white; outline-offset: -3px; box-shadow: inset 0 0 0 1px black, inset 0 0 0 4px black; z-index: 1; }
+            #gpp-template-editor .cp-dialog { padding: 12px; }
+            #gpp-template-editor .ge-status { order: 1; }
             #gpp-template-editor strong { font-size: 16px; font-weight: 650; }
             #gpp-template-editor .ge-brush-grid {
                 display: grid; margin: 10px auto; gap: 1px; width: min(100%, 40dvh, 300px); aspect-ratio: 1;
@@ -12280,6 +12540,37 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 max-width: 96%; background: var(--panel); box-shadow: 0 4px 24px rgba(0,0,0,.28); border-radius: 12px;
                 cursor: default; flex-wrap: wrap; justify-content: center;
             }
+            #gpp-template-editor .ge-sidebar { display: contents; }
+            #gpp-template-editor .ge-toggle, #gpp-template-editor .ge-cancel { margin-left: auto; }
+            @media (min-width: 961px) and (min-height: 541px) {
+                #gpp-template-editor {
+                    display: grid;
+                    grid-template-columns: clamp(330px, 26vw, 440px) minmax(0, 1fr);
+                    grid-template-rows: auto auto minmax(0, 1fr) auto;
+                }
+                #gpp-template-editor .ge-header, #gpp-template-editor .ge-tools { grid-column: 1 / -1; }
+                #gpp-template-editor .ge-view { grid-area: 3 / 2; border-bottom: 0; }
+                #gpp-template-editor .ge-sidebar {
+                    grid-area: 3 / 1 / -1; display: flex; flex-direction: column; min-height: 0;
+                    border-top: 1px solid var(--edge); border-right: 1px solid var(--edge);
+                    overflow-y: auto;
+                }
+                #gpp-template-editor .ge-status { grid-area: 4 / 2; justify-content: flex-end; border-top: 1px solid var(--edge); }
+                #gpp-template-editor .ge-coords { min-width: 100px; text-align: right; }
+                #gpp-template-editor .ge-status .ge-toggle { margin-left: 8px; }
+                #gpp-template-editor .cp-dialog { grid-area: 3 / 1 / -1 / 2; inset: 0; width: 100%; max-height: 100%; }
+                #gpp-template-editor .ge-colors { padding-block: 10px; }
+                #gpp-template-editor .ge-source-controls { flex: 1; }
+                #gpp-template-editor .ge-sort { width: 100%; min-width: 0; }
+                #gpp-template-editor .ge-search { order: 1; flex-basis: 100%; }
+                #gpp-template-editor .ge-swatches { flex: 1 0 80px; max-height: none; }
+                #gpp-template-editor .ge-footer { display: grid; grid-template-columns: 1fr 1fr; }
+                #gpp-template-editor .ge-footer .ge-cancel { margin-left: 0; }
+                #gpp-template-editor .ge-error { grid-column: 1 / -1; overflow-wrap: anywhere; }
+                #gpp-template-editor .ge-error:empty { display: none; }
+                #gpp-template-editor .ge-stats { text-align: right; }
+                #gpp-template-editor .ge-footer button { padding-inline: 6px; }
+            }
             @media (max-width: 960px), (max-height: 540px) {
                 #gpp-template-editor .ge-row { padding: 6px 8px; gap: 4px; }
                 #gpp-template-editor .ge-tools { flex-wrap: nowrap; overflow-x: auto; }
@@ -12291,6 +12582,9 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 #gpp-template-editor .ge-layers { font-size: 12px; gap: 7px; }
                 #gpp-template-editor .ge-swatches { margin: 0 6px 5px; }
                 #gpp-template-editor .ge-footer button { padding: 0 9px; }
+            }
+            @media (max-width: 680px), (max-height: 540px) {
+                #gpp-template-editor { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
             }
             @media (max-width: 680px) {
                 #gpp-template-editor .ge-source-controls { width: 100%; justify-content: space-between; }
@@ -12305,7 +12599,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 #gpp-template-editor .ge-footer { font-size: 12px; }
             }
             @media (max-height: 450px) {
-                #gpp-template-editor { height: 99dvh; }
                 #gpp-template-editor .ge-swatches { max-height: 72px; }
                 #gpp-template-editor .ge-stats { display: none; }
                 #gpp-template-editor .ge-source-controls { width: auto; }
@@ -12332,18 +12625,23 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             <label><input type="checkbox" class="ge-filled">Fill</label>
         </div>
         <div class="ge-view">
-            <div class="ge-sheet"><canvas aria-label="Template pixels"></canvas><canvas class="ge-checker" aria-hidden="true"></canvas></div>
+            <div class="ge-sheet">
+                <canvas aria-label="Template pixels"></canvas>
+                <canvas class="ge-checker" aria-hidden="true"></canvas>
+                <canvas class="ge-highlight" aria-hidden="true"></canvas>
+            </div>
         </div>
         <div class="ge-row ge-status">
             <span class="ge-dimensions"></span><span class="ge-coords"></span>
-            <button class="ge-toggle" style="margin-left:auto" title="Show pixel grid at 8× or higher" aria-pressed="true">Grid</button>
+            <button class="ge-toggle" title="Show pixel grid at 8× or higher" aria-pressed="true">Grid</button>
             <button class="ge-out" aria-label="Zoom out">−</button>
             <span class="ge-zoom"></span>
             <button class="ge-in" aria-label="Zoom in">+</button>
             <button class="ge-fit">Fit</button>
         </div>
+        <div class="ge-sidebar">
         <div class="ge-row ge-colors">
-            <div class="ge-ink"><span>Paint</span><input type="color" aria-label="Choose paint color">
+            <div class="ge-ink"><span>Paint</span><button class="ge-picker" aria-haspopup="dialog" aria-label="Choose paint color"></button>
                 <output aria-label="Selected paint color"></output>
             </div>
             <div class="ge-search">
@@ -12368,8 +12666,9 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             <button class="ge-preview">Canvas preview</button>
             <span class="ge-stats"></span>
             <span class="ge-error" role="alert"></span>
-            <button style="margin-left:auto" class="ge-cancel">Cancel</button>
+            <button class="ge-cancel">Cancel</button>
             <button class="ge-save">Save changes</button>
+        </div>
         </div>`;
     }
 
@@ -12446,7 +12745,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const undo = get('.ge-undo'), redo = get('.ge-redo'), save = get('.ge-save');
         const error = get('.ge-error');
         const view = get('.ge-view'), sheet = get('.ge-sheet');
-        const picker = get('input[type=color]'), hex = get('input[type=text]');
+        const picker = get('.ge-picker'), hex = get('input[type=text]');
         const grid = get('.ge-toggle'), popup = get('.ge-popup');
         const original = get('.ge-original'), edits = get('.ge-edits'), mask = get('.ge-mask');
         const filled = get('.ge-filled');
@@ -12494,7 +12793,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 const rect = panel.getBoundingClientRect();
                 if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismiss();
             };
-            panel.showModal();
+            if (panel.classList.contains('cp-dialog')) panel.show();
+            else panel.showModal();
         }
 
         function endPreview() {
@@ -12563,19 +12863,48 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         };
         selectTool('pan');
 
-        const palette = gppEditorPalette(get, core, draft, choose);
+        const overlay = get('.ge-highlight');
+        let highlightImage, highlightWords;
+        function highlight(rgb) {
+            if (rgb === null) {
+                overlay.style.opacity = '0';
+                return;
+            }
+            if (!highlightImage) {
+                overlay.width = width;
+                overlay.height = height;
+                highlightImage = new ImageData(width, height);
+                highlightWords = new Uint32Array(highlightImage.data.buffer);
+            }
+            draft.highlight(highlightWords, rgb, mode());
+            overlay.getContext('2d').putImageData(highlightImage, 0, 0);
+            overlay.style.opacity = '1';
+        }
+        const palette = gppEditorPalette(get, core, draft, choose, highlight);
         function choose(rgb) {
             const color = core.packedToHex(rgb);
-            picker.value = color;
+            picker.value = color.toLowerCase();
+            picker.style.background = color;
             get('.ge-ink output').textContent = color;
             palette.select(rgb);
             if (tool === 'picker' || tool === 'eraser') selectTool('pencil');
         }
         choose(template.palette[0] ?? 0);
-        picker.oninput = () => choose(core.hexToPacked(picker.value));
+        picker.onclick = () => {
+            if (panel) return dismiss();
+            openPanel('Choose paint color', el =>
+                gppEditorColorPanel(el, picker.value, value => choose(core.hexToPacked(value)), dismiss));
+        };
+        dialog.addEventListener('pointerdown', event => {
+            if (!panel?.classList.contains('cp-dialog') || panel.contains(event.target) || picker.contains(event.target)) return;
+            dismiss();
+            if (view.contains(event.target)) event.stopPropagation();
+        }, true);
 
+        let fitting = true;
         function scale(next, clientX, clientY, anchor) {
             if (stroke) return;
+            fitting = false;
             const bounds = view.getBoundingClientRect();
             const old = sheet.getBoundingClientRect();
             const x = clientX ?? bounds.left + view.clientWidth / 2;
@@ -12592,21 +12921,71 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             view.scrollTop += rect.top + py * zoom - y;
         }
         function fit() {
+            if (stroke || !view.clientHeight || !view.clientWidth) return;
             const ratio = Math.min((view.clientWidth - 16) / width, (view.clientHeight - 16) / height);
             scale(ratio);
+            fitting = true;
         }
+        const viewResize = new ResizeObserver(() => {
+            if (fitting && !restorePreview) fit();
+        });
         get('.ge-in').onclick = () => scale(zoom * 2 ** GPP_EDITOR_STEP);
         get('.ge-out').onclick = () => scale(zoom / 2 ** GPP_EDITOR_STEP);
         get('.ge-fit').onclick = fit;
         grid.onclick = () => {
             grid.setAttribute('aria-pressed', String(grid.getAttribute('aria-pressed') !== 'true'));
-            scale(zoom);
+            sheet.classList.toggle('ge-grid', zoom >= 8 && grid.getAttribute('aria-pressed') === 'true');
         };
         view.addEventListener('wheel', event => {
             event.preventDefault();
             event.stopPropagation();
             scale(zoom * 2 ** gppEditorWheelStep(event), event.clientX, event.clientY);
         }, { passive: false });
+
+        // Keep hover separate from the draft. Brush offsets use positive Y upwards.
+        const footprint = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        const stamp = document.createElementNS(footprint.namespaceURI, 'path');
+        footprint.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+        footprint.setAttribute('preserveAspectRatio', 'none');
+        footprint.setAttribute('aria-hidden', 'true');
+        footprint.classList.add('ge-footprint');
+        footprint.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;display:none';
+        stamp.setAttribute('vector-effect', 'non-scaling-stroke');
+        stamp.setAttribute('stroke-width', '1');
+        stamp.setAttribute('shape-rendering', 'crispEdges');
+        footprint.appendChild(stamp);
+        sheet.appendChild(footprint);
+        let shownBrush;
+        let hoverPointer = null;
+        function clearStamp() {
+            hoverPointer = null;
+            footprint.style.display = 'none';
+        }
+        function previewStamp(event, p) {
+            if (event.target !== canvas || event.pointerType === 'touch' || event.buttons || stroke ||
+                    tool !== 'pencil' || mode() === 'original' || saving || panel) return clearStamp();
+            hoverPointer = event;
+            if (shownBrush !== brush) {
+                stamp.setAttribute('d', brush.points.map(({ x, y }) => 'M' + x + ' ' + (-y) + 'h1v1h-1z').join(''));
+                shownBrush = brush;
+            }
+            stamp.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')');
+            stamp.setAttribute('fill', picker.value);
+            const rgb = parseInt(picker.value.slice(1), 16);
+            const light = (rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114 > 128000;
+            stamp.setAttribute('stroke', zoom < 5 ? 'none' : light ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.75)');
+            footprint.style.display = 'block';
+        }
+        canvas.onpointerleave = clearStamp;
+        view.addEventListener('pointerdown', clearStamp, true);
+        function refreshStamp() {
+            if (!hoverPointer) return;
+            const { clientX, clientY } = hoverPointer;
+            if (document.elementFromPoint(clientX, clientY) !== canvas) return clearStamp();
+            move(hoverPointer);
+        }
+        view.addEventListener('wheel', refreshStamp);
+        view.addEventListener('scroll', refreshStamp);
 
         function point(event) {
             const rect = canvas.getBoundingClientRect();
@@ -12618,7 +12997,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         function move(event) {
             const p = point(event);
             get('.ge-coords').textContent = 'X ' + p.x + '  Y ' + p.y;
-            if (stroke?.id !== event.pointerId) return;
+            if (!stroke) return previewStamp(event, p);
+            if (stroke.id !== event.pointerId) return;
             const { key, start, last, color } = stroke;
             if (key === 'fill' || key === 'picker') return;
             if (key === 'pan') {
@@ -12691,6 +13071,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         redo.onclick = () => travel(false);
         function close() {
             window.removeEventListener('keydown', handleKey, true);
+            viewResize.disconnect();
             palette.disconnect();
             dialog.close();
             dialog.remove();
@@ -12705,6 +13086,20 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             // Keep Ghost++ placement shortcuts and the underlying info modal inert.
             event.stopPropagation();
             const key = event.key.toLowerCase();
+            if (panel && event.target instanceof Element && event.target.closest('.cp-dialog')) {
+                if (key === 'enter' && event.target.matches('.cp-fields input') && !event.isComposing) {
+                    event.preventDefault();
+                    panel.querySelector('.cp-ok')?.click();
+                    return;
+                }
+                if (event.target.closest('.cp-presets') && key.startsWith('arrow')) {
+                    event.preventDefault();
+                    const buttons = Array.from(panel.querySelectorAll('.cp-presets button'));
+                    const step = key === 'arrowup' ? -16 : key === 'arrowdown' ? 16 : key === 'arrowleft' ? -1 : 1;
+                    buttons[buttons.indexOf(event.target) + step]?.focus();
+                    return;
+                }
+            }
             if (event.target === hex && key === 'enter' && !event.isComposing) {
                 event.preventDefault();
                 palette.useSearch();
@@ -12751,6 +13146,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         palette.refresh(); // reflow when the first pass introduces a scrollbar
         window.addEventListener('keydown', handleKey, true);
         fit();
+        viewResize.observe(view);
     }
 
 
@@ -15827,7 +16223,11 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 
             const grid = document.createElement('div');
             grid.className = 'gpp-lib-grid';
-            templates.forEach(template => grid.appendChild(gppLibraryBuildCard(template, focusedId, onChange)));
+            // Startup and scan refreshes also run while the modal is hidden.
+            // Opening it refreshes again, so defer the whole thumbnail grid.
+            if (!container.closest('.gpp-hidden')) {
+                templates.forEach(template => grid.appendChild(gppLibraryBuildCard(template, focusedId, onChange)));
+            }
             gridBody.appendChild(grid);
 
             container.appendChild(gridDetails);

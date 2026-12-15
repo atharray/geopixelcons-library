@@ -71,7 +71,21 @@ export async function checkTemplateEditor() {
         check(edit && edit.title === 'Edit template', 'Missing Ghost++ pencil');
         edit.click();
         check(editor()?.open && !q('#gpp-lib-fullview-overlay'), 'Editor did not open independently');
+        const bounds = editor().getBoundingClientRect();
+        check(bounds.width >= innerWidth - 25 && bounds.height >= innerHeight - 25
+            && bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
+            'Editor should fill the available viewport without clipping');
         check(control('canvas').getBoundingClientRect().height > 0, 'Editor canvas collapsed');
+        const surface = control('.ge-view').getBoundingClientRect();
+        const side = matchMedia('(min-width: 961px) and (min-height: 541px)').matches;
+        const status = control('.ge-status').getBoundingClientRect();
+        check(status.top >= surface.bottom - 1 && Math.abs(status.right - bounds.right) <= 2
+            && Math.abs(status.bottom - bounds.bottom) <= 2, 'Zoom controls should sit at bottom right');
+        for (const selector of ['.ge-colors', '.ge-swatches', '.ge-footer']) {
+            const rect = control(selector).getBoundingClientRect();
+            check(side ? rect.right <= surface.left + 1 : rect.top >= surface.bottom - 1,
+                selector + ' overlaps the editor surface');
+        }
         const canvas = control('canvas');
         check(control('[data-tool=pan]').getAttribute('aria-pressed') === 'true' && canvas.style.cursor === 'grab', 'Editor must open in Pan mode');
         const zoom = () => Number.parseFloat(control('.ge-zoom').textContent);
@@ -102,6 +116,32 @@ export async function checkTemplateEditor() {
         control('[data-tool="pencil"]').click();
         const search = control('.ge-search input');
         const initialPaint = paint();
+        control('.ge-picker').click();
+        const pickerPanel = control('.cp-dialog');
+        check(!pickerPanel.matches(':modal') && (!side || pickerPanel.getBoundingClientRect().right <= surface.left + 1),
+            'Paint picker should open on the left without a backdrop');
+        const presetButtons = [...editor().querySelectorAll('.cp-presets button')];
+        check(new Set(presetButtons.map(btn => btn.title)).size === 256, 'Windows 95 preset count');
+        const hexColor = control('.cp-hex input');
+        const red = control('.cp-fields [aria-label="R"]');
+        const enter = (input, value) => { input.value = value; input.dispatchEvent(new Event('input')); };
+        presetButtons[255].click();
+        check(hexColor.value === 'FFFFFF' && red.value === '255', 'Preset did not sync RGB and hex');
+        enter(hexColor, '#2a3faa');
+        check(red.value === '42' && hexColor.value === '2A3FAA', 'Hex paste did not update RGB');
+        enter(red, '256');
+        check(control('.cp-ok').disabled, 'Invalid RGB allowed');
+        enter(red, '0');
+        check(hexColor.value === '003FAA' && !control('.cp-ok').disabled, 'RGB edit did not update hex');
+        control('.cp-cancel').click();
+        check(paint() === initialPaint && !control('.cp-dialog'), 'Picker cancel changed paint');
+        control('.ge-picker').click();
+        enter(control('.cp-hex input'), 'abc123');
+        control('.cp-ok').click();
+        check(paint() === '#ABC123' && control('.ge-undo').disabled, 'Choosing paint modified the draft');
+        control('.ge-picker').click();
+        enter(control('.cp-hex input'), initialPaint);
+        control('.cp-ok').click();
         search.value = '#ab c1';
         search.dispatchEvent(new Event('input'));
         expand('image', true);
@@ -130,13 +170,22 @@ export async function checkTemplateEditor() {
         swatch(0x703080).dispatchEvent(new MouseEvent('mouseenter', { clientX: 50, clientY: 50 }));
         const tip = editor().querySelector('#gpp-palette-tooltip');
         check(tip && tip.style.display === 'block' && tip.textContent.includes('5 px'), 'Palette hover tooltip');
+        const overlayAt = (x, y) => control('.ge-highlight').getContext('2d').getImageData(x, y, 1, 1).data.join(',');
+        check(control('.ge-highlight').style.opacity === '1' && overlayAt(4, 2) === '0,255,255,160'
+            && overlayAt(0, 0) === '0,0,0,120', 'Image hover should match Pixelator RGBA');
+        check(pixel(canvas, 4, 2) === 0x703080 && paint() === initialPaint && control('.ge-undo').disabled,
+            'Hover modified the image, paint selection or history');
         swatch(0x703080).dispatchEvent(new MouseEvent('mouseleave'));
-        check(tip.style.display === 'none', 'Tooltip stayed open');
+        check(tip.style.display === 'none' && control('.ge-highlight').style.opacity === '0', 'Hover stayed open');
         // The same color can be in Image, Owned and Edits. Searching from
         // Owned should not expand a deliberately collapsed Image section.
         expand('owned', true);
         swatch(0xff0000, 'owned').click();
         stroke('pencil', 0, 0);
+        swatch(0xff0000, 'owned').dispatchEvent(new MouseEvent('mouseenter'));
+        check(overlayAt(0, 0) === '0,255,255,160' && overlayAt(4, 2) === '0,0,0,120', 'Owned hover missed draft');
+        control('.ge-swatches').dispatchEvent(new Event('scroll'));
+        check(control('.ge-highlight').style.opacity === '0', 'Scroll left stale highlight');
         expand('image', false);
         search.value = '#ff0000';
         search.dispatchEvent(new Event('input'));
@@ -169,6 +218,26 @@ export async function checkTemplateEditor() {
         control('.ge-reset').click();
         control('.ge-load').click();
         control('.ge-apply').click();
+        const area = canvas.getBoundingClientRect();
+        const hover = (x, y, pointerType) => canvas.dispatchEvent(new PointerEvent('pointermove', {
+            bubbles: true, pointerType, clientX: area.left + area.width * (x + 0.5) / 9,
+            clientY: area.top + area.height * (y + 0.5) / 5,
+        }));
+        const previewPath = control('.ge-footprint path');
+        const beforeHover = canvas.toDataURL();
+        hover(6, 2, 'mouse');
+        check(previewPath.parentNode.style.display === 'block' && previewPath.getAttribute('transform') === 'translate(6 2)'
+            && previewPath.getAttribute('d').includes('M1 -1h1v1h-1z') && previewPath.getAttribute('fill') === '#e35132'
+            && canvas.toDataURL() === beforeHover, 'Pencil hover must preview the brush without painting');
+        hover(4, 2, 'mouse');
+        canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100,
+            clientX: area.left + area.width / 2, clientY: area.top + area.height / 2 }));
+        check(previewPath.parentNode.style.display === 'block' && previewPath.getAttribute('transform') === 'translate(4 2)'
+            && canvas.toDataURL() === beforeHover, 'Wheel zoom lost the stationary brush preview or painted');
+        canvas.dispatchEvent(new PointerEvent('pointerleave'));
+        check(previewPath.parentNode.style.display === 'none', 'Brush preview survived pointer leave');
+        hover(6, 2, 'touch');
+        check(previewPath.parentNode.style.display === 'none', 'Touch left a brush preview');
         stroke('pencil', 6, 2);
         check(pixel(control('canvas'), 7, 1) === 0xe35132 && pixel(control('canvas'), 6, 2) === 0xabc123, 'Brush offset or preset');
         stroke('pencil', 6, 2, 3, 2, 2);
@@ -194,6 +263,9 @@ export async function checkTemplateEditor() {
         check(pixel(control('canvas'), 1, 3) === 0x0055fa, 'Undo stroke');
         control('.ge-redo').click();
         check(pixel(control('canvas'), 1, 3) === null, 'Redo erase');
+        swatch(0x0055fa, 'edits').dispatchEvent(new MouseEvent('mouseenter'));
+        check(overlayAt(0, 0) === '0,255,255,160' && overlayAt(1, 3) === '0,0,0,0', 'Edits hover shaded transparency');
+        swatch(0x0055fa, 'edits').dispatchEvent(new MouseEvent('mouseleave'));
         color('#ee6956');
         stroke('pencil', 0, 0, 3, 0);
         check(pixel(control('canvas'), 2, 0) === 0xee6956, 'Pencil left gaps');

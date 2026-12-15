@@ -1,7 +1,7 @@
     // The draft owns its pixels. A stroke only snapshots the blocks it touches,
     // and swapping those blocks back gives us both undo and redo.
-    function gppEditorWord(rgb) {
-        return new Uint32Array(Uint8Array.of(rgb >> 16, rgb >> 8, rgb, 255).buffer)[0];
+    function gppEditorWord(rgb, alpha = 255) {
+        return new Uint32Array(Uint8Array.of(rgb >> 16, rgb >> 8, rgb, alpha).buffer)[0];
     }
 
     function gppEditorDraft(template, core) {
@@ -170,6 +170,17 @@
             left = width; top = height; right = bottom = -1;
         }
 
+        // Pixelator's overlay is separate from draft pixels, history and exports.
+        // Mask colors are annotations, so match the underlying composite there.
+        function highlight(output, rgb, mode) {
+            const source = mode === 'original' || mode === 'edits' ? display : pixels;
+            const match = gppEditorWord(rgb);
+            const cyan = gppEditorWord(0x00ffff, 160), dim = gppEditorWord(0, 120);
+            for (let i = 0; i < source.length; i++) {
+                output[i] = !source[i] ? 0 : source[i] === match ? cyan : dim;
+            }
+        }
+
         // Count both directions. Swapping two colors can leave both totals unchanged.
         function summary() {
             const rows = new Map();
@@ -202,7 +213,7 @@
             return out;
         }
         return {
-            rgba, image, counts, register, draw, fill, revert, finish, travel, render, summary, editCounts,
+            rgba, image, counts, register, draw, fill, revert, finish, travel, render, highlight, summary, editCounts,
             get dirty() { return changed !== 0; },
             get changed() { return changed; },
             get revision() { return revision; },
@@ -277,7 +288,8 @@
                 --sub: ${t2('#52647e', '#bac2de')}; --tile: ${t2('#e2e8f0', '#45475a')};
                 color: ${t2('#17233b', '#f5f5f5')}; background: ${t2('#ffffff', '#1e1e2e')};
                 color-scheme: ${t2('light', 'dark')}; font: 13px/1.4 system-ui, sans-serif;
-                width: min(1040px, 96vw); height: min(800px, 94dvh); max-width: none; max-height: none;
+                box-sizing: border-box; max-width: none; max-height: none;
+                width: calc(100vw - 24px); height: calc(100dvh - 24px);
                 display: flex; flex-direction: column; padding: 0; margin: auto; position: fixed; inset: 0;
                 border-radius: 14px; border: 1px solid var(--edge); overflow: hidden;
                 box-shadow: 0 18px 60px rgba(0,0,0,.34);
@@ -324,7 +336,7 @@
             #gpp-template-editor .ge-colors { border-top: 1px solid var(--edge); padding-block: 6px; flex-wrap: wrap; }
             #gpp-template-editor .ge-ink { display: flex; align-items: center; gap: 6px; font-weight: 600; }
             #gpp-template-editor .ge-ink output { font: 13px ui-monospace, monospace; }
-            #gpp-template-editor input[type=color] { padding: 2px; width: 34px; }
+            #gpp-template-editor .ge-picker { width: 34px; box-shadow: inset 0 0 0 3px var(--soft); }
             #gpp-template-editor .ge-search {
                 display: flex; flex: 1 1 170px; align-items: center; height: 33px; min-width: 0;
                 padding: 0 5px 0 9px; border-radius: 7px; border: 1px solid var(--edge);
@@ -375,6 +387,9 @@
             }
             #gpp-template-editor canvas { display: block; width: 100%; height: 100%; max-width: none; touch-action: none; cursor: crosshair; image-rendering: pixelated; }
             #gpp-template-editor canvas.ge-checker { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+            #gpp-template-editor canvas.ge-highlight {
+                position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 100ms;
+            }
             #gpp-template-editor .ge-grid::after {
                 content: ''; position: absolute; inset: 0; pointer-events: none;
                 background-image: linear-gradient(to right, rgba(0,0,0,.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(0,0,0,.22) 1px, transparent 1px);
@@ -395,6 +410,44 @@
             }
             #gpp-template-editor .ge-sub::backdrop { background: rgba(0,0,0,.48); }
             #gpp-template-editor .ge-sub .ge-row { padding-inline: 0; flex-wrap: wrap; }
+            #gpp-template-editor .cp-dialog {
+                position: absolute; inset: 6px auto auto 6px; margin: 0; z-index: 10;
+                width: min(390px, 96%); max-height: calc(100% - 12px); overflow: auto;
+            }
+            #gpp-template-editor .cp-layout { display: grid; grid-template-columns: 1fr; gap: 12px; }
+            #gpp-template-editor .cp-layout > div { min-width: 0; }
+            #gpp-template-editor .cp-head, #gpp-template-editor .cp-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+            #gpp-template-editor .cp-head { margin-bottom: 12px; }
+            #gpp-template-editor .cp-actions { justify-content: flex-end; margin-top: 6px; position: sticky; bottom: 0; padding: 6px 0; background: var(--panel); z-index: 2; }
+            #gpp-template-editor .cp-sample { width: 88px; height: 32px; display: flex; border: 1px solid var(--edge); overflow: hidden; border-radius: 6px; }
+            #gpp-template-editor .cp-sample i { flex: 1; }
+            #gpp-template-editor .cp-field {
+                height: clamp(105px, 15dvh, 150px); position: relative; cursor: crosshair; touch-action: none;
+                border-radius: 6px; background-image: linear-gradient(transparent, black), linear-gradient(to right, white, transparent);
+            }
+            #gpp-template-editor .cp-dot {
+                position: absolute; width: 13px; height: 13px; border: 2px solid white; border-radius: 50%;
+                transform: translate(-50%, -50%); box-shadow: 0 0 0 1px black, inset 0 0 0 1px black; pointer-events: none;
+            }
+            #gpp-template-editor .cp-dialog .cp-hue {
+                display: block; appearance: none; width: 100%; height: 16px; margin: 14px 0; padding: 0;
+                border-radius: 8px; border: 0; touch-action: none;
+                background: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red);
+            }
+            #gpp-template-editor .cp-hue::-webkit-slider-thumb { appearance: none; width: 10px; height: 21px; background: transparent; border-radius: 4px; border: 2px solid white; box-shadow: 0 0 0 1px black; }
+            #gpp-template-editor .cp-hue::-moz-range-thumb { width: 7px; height: 18px; background: transparent; border: 2px solid white; box-shadow: 0 0 0 1px black; }
+            #gpp-template-editor .cp-fields { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+            #gpp-template-editor .cp-fields label { display: flex; align-items: center; gap: 5px; color: var(--sub); }
+            #gpp-template-editor .cp-fields input { flex: 1; min-width: 0; width: 0; font: 13px ui-monospace, monospace; padding-inline: 5px; }
+            #gpp-template-editor .cp-fields input[type=number] { appearance: textfield; }
+            #gpp-template-editor .cp-fields input::-webkit-inner-spin-button { appearance: none; }
+            #gpp-template-editor .cp-fields input[aria-invalid=true] { border-color: var(--bad); }
+            #gpp-template-editor .cp-hex { grid-column: 1 / -1; }
+            #gpp-template-editor .cp-presets { display: grid; grid-template-columns: repeat(16,minmax(0,1fr)); margin-top: 8px; }
+            #gpp-template-editor .cp-presets button { border: 0; border-radius: 0; min-width: 0; padding: 0; width: 100%; height: auto; aspect-ratio: 1; }
+            #gpp-template-editor .cp-presets button:is(:hover,:focus-visible,[aria-pressed=true]) { outline: 2px solid white; outline-offset: -3px; box-shadow: inset 0 0 0 1px black, inset 0 0 0 4px black; z-index: 1; }
+            #gpp-template-editor .cp-dialog { padding: 12px; }
+            #gpp-template-editor .ge-status { order: 1; }
             #gpp-template-editor strong { font-size: 16px; font-weight: 650; }
             #gpp-template-editor .ge-brush-grid {
                 display: grid; margin: 10px auto; gap: 1px; width: min(100%, 40dvh, 300px); aspect-ratio: 1;
@@ -423,6 +476,37 @@
                 max-width: 96%; background: var(--panel); box-shadow: 0 4px 24px rgba(0,0,0,.28); border-radius: 12px;
                 cursor: default; flex-wrap: wrap; justify-content: center;
             }
+            #gpp-template-editor .ge-sidebar { display: contents; }
+            #gpp-template-editor .ge-toggle, #gpp-template-editor .ge-cancel { margin-left: auto; }
+            @media (min-width: 961px) and (min-height: 541px) {
+                #gpp-template-editor {
+                    display: grid;
+                    grid-template-columns: clamp(330px, 26vw, 440px) minmax(0, 1fr);
+                    grid-template-rows: auto auto minmax(0, 1fr) auto;
+                }
+                #gpp-template-editor .ge-header, #gpp-template-editor .ge-tools { grid-column: 1 / -1; }
+                #gpp-template-editor .ge-view { grid-area: 3 / 2; border-bottom: 0; }
+                #gpp-template-editor .ge-sidebar {
+                    grid-area: 3 / 1 / -1; display: flex; flex-direction: column; min-height: 0;
+                    border-top: 1px solid var(--edge); border-right: 1px solid var(--edge);
+                    overflow-y: auto;
+                }
+                #gpp-template-editor .ge-status { grid-area: 4 / 2; justify-content: flex-end; border-top: 1px solid var(--edge); }
+                #gpp-template-editor .ge-coords { min-width: 100px; text-align: right; }
+                #gpp-template-editor .ge-status .ge-toggle { margin-left: 8px; }
+                #gpp-template-editor .cp-dialog { grid-area: 3 / 1 / -1 / 2; inset: 0; width: 100%; max-height: 100%; }
+                #gpp-template-editor .ge-colors { padding-block: 10px; }
+                #gpp-template-editor .ge-source-controls { flex: 1; }
+                #gpp-template-editor .ge-sort { width: 100%; min-width: 0; }
+                #gpp-template-editor .ge-search { order: 1; flex-basis: 100%; }
+                #gpp-template-editor .ge-swatches { flex: 1 0 80px; max-height: none; }
+                #gpp-template-editor .ge-footer { display: grid; grid-template-columns: 1fr 1fr; }
+                #gpp-template-editor .ge-footer .ge-cancel { margin-left: 0; }
+                #gpp-template-editor .ge-error { grid-column: 1 / -1; overflow-wrap: anywhere; }
+                #gpp-template-editor .ge-error:empty { display: none; }
+                #gpp-template-editor .ge-stats { text-align: right; }
+                #gpp-template-editor .ge-footer button { padding-inline: 6px; }
+            }
             @media (max-width: 960px), (max-height: 540px) {
                 #gpp-template-editor .ge-row { padding: 6px 8px; gap: 4px; }
                 #gpp-template-editor .ge-tools { flex-wrap: nowrap; overflow-x: auto; }
@@ -434,6 +518,9 @@
                 #gpp-template-editor .ge-layers { font-size: 12px; gap: 7px; }
                 #gpp-template-editor .ge-swatches { margin: 0 6px 5px; }
                 #gpp-template-editor .ge-footer button { padding: 0 9px; }
+            }
+            @media (max-width: 680px), (max-height: 540px) {
+                #gpp-template-editor { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
             }
             @media (max-width: 680px) {
                 #gpp-template-editor .ge-source-controls { width: 100%; justify-content: space-between; }
@@ -448,7 +535,6 @@
                 #gpp-template-editor .ge-footer { font-size: 12px; }
             }
             @media (max-height: 450px) {
-                #gpp-template-editor { height: 99dvh; }
                 #gpp-template-editor .ge-swatches { max-height: 72px; }
                 #gpp-template-editor .ge-stats { display: none; }
                 #gpp-template-editor .ge-source-controls { width: auto; }
@@ -475,18 +561,23 @@
             <label><input type="checkbox" class="ge-filled">Fill</label>
         </div>
         <div class="ge-view">
-            <div class="ge-sheet"><canvas aria-label="Template pixels"></canvas><canvas class="ge-checker" aria-hidden="true"></canvas></div>
+            <div class="ge-sheet">
+                <canvas aria-label="Template pixels"></canvas>
+                <canvas class="ge-checker" aria-hidden="true"></canvas>
+                <canvas class="ge-highlight" aria-hidden="true"></canvas>
+            </div>
         </div>
         <div class="ge-row ge-status">
             <span class="ge-dimensions"></span><span class="ge-coords"></span>
-            <button class="ge-toggle" style="margin-left:auto" title="Show pixel grid at 8× or higher" aria-pressed="true">Grid</button>
+            <button class="ge-toggle" title="Show pixel grid at 8× or higher" aria-pressed="true">Grid</button>
             <button class="ge-out" aria-label="Zoom out">−</button>
             <span class="ge-zoom"></span>
             <button class="ge-in" aria-label="Zoom in">+</button>
             <button class="ge-fit">Fit</button>
         </div>
+        <div class="ge-sidebar">
         <div class="ge-row ge-colors">
-            <div class="ge-ink"><span>Paint</span><input type="color" aria-label="Choose paint color">
+            <div class="ge-ink"><span>Paint</span><button class="ge-picker" aria-haspopup="dialog" aria-label="Choose paint color"></button>
                 <output aria-label="Selected paint color"></output>
             </div>
             <div class="ge-search">
@@ -511,8 +602,9 @@
             <button class="ge-preview">Canvas preview</button>
             <span class="ge-stats"></span>
             <span class="ge-error" role="alert"></span>
-            <button style="margin-left:auto" class="ge-cancel">Cancel</button>
+            <button class="ge-cancel">Cancel</button>
             <button class="ge-save">Save changes</button>
+        </div>
         </div>`;
     }
 
@@ -589,7 +681,7 @@
         const undo = get('.ge-undo'), redo = get('.ge-redo'), save = get('.ge-save');
         const error = get('.ge-error');
         const view = get('.ge-view'), sheet = get('.ge-sheet');
-        const picker = get('input[type=color]'), hex = get('input[type=text]');
+        const picker = get('.ge-picker'), hex = get('input[type=text]');
         const grid = get('.ge-toggle'), popup = get('.ge-popup');
         const original = get('.ge-original'), edits = get('.ge-edits'), mask = get('.ge-mask');
         const filled = get('.ge-filled');
@@ -637,7 +729,8 @@
                 const rect = panel.getBoundingClientRect();
                 if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismiss();
             };
-            panel.showModal();
+            if (panel.classList.contains('cp-dialog')) panel.show();
+            else panel.showModal();
         }
 
         function endPreview() {
@@ -706,19 +799,48 @@
         };
         selectTool('pan');
 
-        const palette = gppEditorPalette(get, core, draft, choose);
+        const overlay = get('.ge-highlight');
+        let highlightImage, highlightWords;
+        function highlight(rgb) {
+            if (rgb === null) {
+                overlay.style.opacity = '0';
+                return;
+            }
+            if (!highlightImage) {
+                overlay.width = width;
+                overlay.height = height;
+                highlightImage = new ImageData(width, height);
+                highlightWords = new Uint32Array(highlightImage.data.buffer);
+            }
+            draft.highlight(highlightWords, rgb, mode());
+            overlay.getContext('2d').putImageData(highlightImage, 0, 0);
+            overlay.style.opacity = '1';
+        }
+        const palette = gppEditorPalette(get, core, draft, choose, highlight);
         function choose(rgb) {
             const color = core.packedToHex(rgb);
-            picker.value = color;
+            picker.value = color.toLowerCase();
+            picker.style.background = color;
             get('.ge-ink output').textContent = color;
             palette.select(rgb);
             if (tool === 'picker' || tool === 'eraser') selectTool('pencil');
         }
         choose(template.palette[0] ?? 0);
-        picker.oninput = () => choose(core.hexToPacked(picker.value));
+        picker.onclick = () => {
+            if (panel) return dismiss();
+            openPanel('Choose paint color', el =>
+                gppEditorColorPanel(el, picker.value, value => choose(core.hexToPacked(value)), dismiss));
+        };
+        dialog.addEventListener('pointerdown', event => {
+            if (!panel?.classList.contains('cp-dialog') || panel.contains(event.target) || picker.contains(event.target)) return;
+            dismiss();
+            if (view.contains(event.target)) event.stopPropagation();
+        }, true);
 
+        let fitting = true;
         function scale(next, clientX, clientY, anchor) {
             if (stroke) return;
+            fitting = false;
             const bounds = view.getBoundingClientRect();
             const old = sheet.getBoundingClientRect();
             const x = clientX ?? bounds.left + view.clientWidth / 2;
@@ -735,21 +857,71 @@
             view.scrollTop += rect.top + py * zoom - y;
         }
         function fit() {
+            if (stroke || !view.clientHeight || !view.clientWidth) return;
             const ratio = Math.min((view.clientWidth - 16) / width, (view.clientHeight - 16) / height);
             scale(ratio);
+            fitting = true;
         }
+        const viewResize = new ResizeObserver(() => {
+            if (fitting && !restorePreview) fit();
+        });
         get('.ge-in').onclick = () => scale(zoom * 2 ** GPP_EDITOR_STEP);
         get('.ge-out').onclick = () => scale(zoom / 2 ** GPP_EDITOR_STEP);
         get('.ge-fit').onclick = fit;
         grid.onclick = () => {
             grid.setAttribute('aria-pressed', String(grid.getAttribute('aria-pressed') !== 'true'));
-            scale(zoom);
+            sheet.classList.toggle('ge-grid', zoom >= 8 && grid.getAttribute('aria-pressed') === 'true');
         };
         view.addEventListener('wheel', event => {
             event.preventDefault();
             event.stopPropagation();
             scale(zoom * 2 ** gppEditorWheelStep(event), event.clientX, event.clientY);
         }, { passive: false });
+
+        // Keep hover separate from the draft. Brush offsets use positive Y upwards.
+        const footprint = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        const stamp = document.createElementNS(footprint.namespaceURI, 'path');
+        footprint.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+        footprint.setAttribute('preserveAspectRatio', 'none');
+        footprint.setAttribute('aria-hidden', 'true');
+        footprint.classList.add('ge-footprint');
+        footprint.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;display:none';
+        stamp.setAttribute('vector-effect', 'non-scaling-stroke');
+        stamp.setAttribute('stroke-width', '1');
+        stamp.setAttribute('shape-rendering', 'crispEdges');
+        footprint.appendChild(stamp);
+        sheet.appendChild(footprint);
+        let shownBrush;
+        let hoverPointer = null;
+        function clearStamp() {
+            hoverPointer = null;
+            footprint.style.display = 'none';
+        }
+        function previewStamp(event, p) {
+            if (event.target !== canvas || event.pointerType === 'touch' || event.buttons || stroke ||
+                    tool !== 'pencil' || mode() === 'original' || saving || panel) return clearStamp();
+            hoverPointer = event;
+            if (shownBrush !== brush) {
+                stamp.setAttribute('d', brush.points.map(({ x, y }) => 'M' + x + ' ' + (-y) + 'h1v1h-1z').join(''));
+                shownBrush = brush;
+            }
+            stamp.setAttribute('transform', 'translate(' + p.x + ' ' + p.y + ')');
+            stamp.setAttribute('fill', picker.value);
+            const rgb = parseInt(picker.value.slice(1), 16);
+            const light = (rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114 > 128000;
+            stamp.setAttribute('stroke', zoom < 5 ? 'none' : light ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.75)');
+            footprint.style.display = 'block';
+        }
+        canvas.onpointerleave = clearStamp;
+        view.addEventListener('pointerdown', clearStamp, true);
+        function refreshStamp() {
+            if (!hoverPointer) return;
+            const { clientX, clientY } = hoverPointer;
+            if (document.elementFromPoint(clientX, clientY) !== canvas) return clearStamp();
+            move(hoverPointer);
+        }
+        view.addEventListener('wheel', refreshStamp);
+        view.addEventListener('scroll', refreshStamp);
 
         function point(event) {
             const rect = canvas.getBoundingClientRect();
@@ -761,7 +933,8 @@
         function move(event) {
             const p = point(event);
             get('.ge-coords').textContent = 'X ' + p.x + '  Y ' + p.y;
-            if (stroke?.id !== event.pointerId) return;
+            if (!stroke) return previewStamp(event, p);
+            if (stroke.id !== event.pointerId) return;
             const { key, start, last, color } = stroke;
             if (key === 'fill' || key === 'picker') return;
             if (key === 'pan') {
@@ -834,6 +1007,7 @@
         redo.onclick = () => travel(false);
         function close() {
             window.removeEventListener('keydown', handleKey, true);
+            viewResize.disconnect();
             palette.disconnect();
             dialog.close();
             dialog.remove();
@@ -848,6 +1022,20 @@
             // Keep Ghost++ placement shortcuts and the underlying info modal inert.
             event.stopPropagation();
             const key = event.key.toLowerCase();
+            if (panel && event.target instanceof Element && event.target.closest('.cp-dialog')) {
+                if (key === 'enter' && event.target.matches('.cp-fields input') && !event.isComposing) {
+                    event.preventDefault();
+                    panel.querySelector('.cp-ok')?.click();
+                    return;
+                }
+                if (event.target.closest('.cp-presets') && key.startsWith('arrow')) {
+                    event.preventDefault();
+                    const buttons = Array.from(panel.querySelectorAll('.cp-presets button'));
+                    const step = key === 'arrowup' ? -16 : key === 'arrowdown' ? 16 : key === 'arrowleft' ? -1 : 1;
+                    buttons[buttons.indexOf(event.target) + step]?.focus();
+                    return;
+                }
+            }
             if (event.target === hex && key === 'enter' && !event.isComposing) {
                 event.preventDefault();
                 palette.useSearch();
@@ -894,4 +1082,5 @@
         palette.refresh(); // reflow when the first pass introduces a scrollbar
         window.addEventListener('keydown', handleKey, true);
         fit();
+        viewResize.observe(view);
     }

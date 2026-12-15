@@ -995,7 +995,11 @@
 
             const grid = document.createElement('div');
             grid.className = 'gpp-lib-grid';
-            templates.forEach(template => grid.appendChild(gppLibraryBuildCard(template, focusedId, onChange)));
+            // Startup and scan refreshes also run while the modal is hidden.
+            // Opening it refreshes again, so defer the whole thumbnail grid.
+            if (!container.closest('.gpp-hidden')) {
+                templates.forEach(template => grid.appendChild(gppLibraryBuildCard(template, focusedId, onChange)));
+            }
             gridBody.appendChild(grid);
 
             container.appendChild(gridDetails);
