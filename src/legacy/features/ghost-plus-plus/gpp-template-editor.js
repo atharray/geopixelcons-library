@@ -438,6 +438,37 @@
                 max-width: 96%; background: var(--panel); box-shadow: 0 4px 24px rgba(0,0,0,.28); border-radius: 12px;
                 cursor: default; flex-wrap: wrap; justify-content: center;
             }
+            #gpp-template-editor .ge-sidebar { display: contents; }
+            #gpp-template-editor .ge-toggle, #gpp-template-editor .ge-cancel { margin-left: auto; }
+            @media (min-width: 961px) and (min-height: 541px) {
+                #gpp-template-editor {
+                    display: grid;
+                    grid-template-columns: clamp(330px, 26vw, 440px) minmax(0, 1fr);
+                    grid-template-rows: auto auto minmax(0, 1fr);
+                }
+                #gpp-template-editor .ge-header, #gpp-template-editor .ge-tools { grid-column: 1 / -1; }
+                #gpp-template-editor .ge-view { grid-area: 3 / 2; border-bottom: 0; }
+                #gpp-template-editor .ge-sidebar {
+                    grid-area: 3 / 1; display: flex; flex-direction: column; min-height: 0;
+                    border-top: 1px solid var(--edge); border-right: 1px solid var(--edge);
+                    overflow-y: auto;
+                }
+                #gpp-template-editor .ge-status { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; }
+                #gpp-template-editor .ge-coords { grid-column: 3 / -1; text-align: right; }
+                #gpp-template-editor .ge-status .ge-toggle { margin-left: 0; }
+                #gpp-template-editor .ge-dimensions { grid-column: 1 / 3; }
+                #gpp-template-editor .ge-colors { padding-block: 10px; }
+                #gpp-template-editor .ge-source-controls { flex: 1; }
+                #gpp-template-editor .ge-sort { width: 100%; min-width: 0; }
+                #gpp-template-editor .ge-search { order: 1; flex-basis: 100%; }
+                #gpp-template-editor .ge-swatches { flex: 1 0 80px; max-height: none; }
+                #gpp-template-editor .ge-footer { display: grid; grid-template-columns: 1fr 1fr; }
+                #gpp-template-editor .ge-footer .ge-cancel { margin-left: 0; }
+                #gpp-template-editor .ge-error { grid-column: 1 / -1; overflow-wrap: anywhere; }
+                #gpp-template-editor .ge-error:empty { display: none; }
+                #gpp-template-editor .ge-stats { text-align: right; }
+                #gpp-template-editor .ge-footer button { padding-inline: 6px; }
+            }
             @media (max-width: 960px), (max-height: 540px) {
                 #gpp-template-editor .ge-row { padding: 6px 8px; gap: 4px; }
                 #gpp-template-editor .ge-tools { flex-wrap: nowrap; overflow-x: auto; }
@@ -498,9 +529,10 @@
                 <canvas class="ge-highlight" aria-hidden="true"></canvas>
             </div>
         </div>
+        <div class="ge-sidebar">
         <div class="ge-row ge-status">
             <span class="ge-dimensions"></span><span class="ge-coords"></span>
-            <button class="ge-toggle" style="margin-left:auto" title="Show pixel grid at 8× or higher" aria-pressed="true">Grid</button>
+            <button class="ge-toggle" title="Show pixel grid at 8× or higher" aria-pressed="true">Grid</button>
             <button class="ge-out" aria-label="Zoom out">−</button>
             <span class="ge-zoom"></span>
             <button class="ge-in" aria-label="Zoom in">+</button>
@@ -532,8 +564,9 @@
             <button class="ge-preview">Canvas preview</button>
             <span class="ge-stats"></span>
             <span class="ge-error" role="alert"></span>
-            <button style="margin-left:auto" class="ge-cancel">Cancel</button>
+            <button class="ge-cancel">Cancel</button>
             <button class="ge-save">Save changes</button>
+        </div>
         </div>`;
     }
 

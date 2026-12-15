@@ -76,6 +76,13 @@ export async function checkTemplateEditor() {
             && bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
             'Editor should fill the available viewport without clipping');
         check(control('canvas').getBoundingClientRect().height > 0, 'Editor canvas collapsed');
+        const surface = control('.ge-view').getBoundingClientRect();
+        const side = matchMedia('(min-width: 961px) and (min-height: 541px)').matches;
+        for (const selector of ['.ge-status', '.ge-colors', '.ge-swatches', '.ge-footer']) {
+            const rect = control(selector).getBoundingClientRect();
+            check(side ? rect.right <= surface.left + 1 : rect.top >= surface.bottom - 1,
+                selector + ' overlaps the editor surface');
+        }
         const canvas = control('canvas');
         check(control('[data-tool=pan]').getAttribute('aria-pressed') === 'true' && canvas.style.cursor === 'grab', 'Editor must open in Pan mode');
         const zoom = () => Number.parseFloat(control('.ge-zoom').textContent);
