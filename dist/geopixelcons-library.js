@@ -1625,6 +1625,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             date: '2026-12-14',
             items: [
                 { type: 'added', extensions: ['Ghost++'], text: 'Hover over a color in any template editor palette to highlight matching pixels in cyan and dim the others.' },
+                { type: 'fixed', extensions: ['Ghost++'], text: 'Large template libraries load faster. Export selected keeps the page responsive while it packs images into JSON.' },
                 { type: 'added', extensions: ['Ghost++'], text: 'Hover with Pencil to preview your brush shape and color before painting.' },
                 { type: 'added', extensions: ['Ghost++'], text: 'Click the Paint swatch to choose a color visually, enter hex or RGB values, or pick from 256 Windows 95 presets.' },
                 { type: 'changed', extensions: ['Ghost++'], text: 'The template editor fills your window. The color picker opens on the left without dimming the canvas. Grid and zoom sit at the bottom right, and the Pencil preview stays under the cursor while zooming.' },
@@ -4169,9 +4170,46 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // gpp-library.js's thumbnail-cache lifetime assumption.
     const gppLegacyDecodeCache = new Map();
 
-    async function gppLegacyDecodeCached(image) {
+    // A lane runs one job at a time and owns its worker. Background loads
+    // cannot overwrite the interactive import's cancellation token.
+    function gppWorkerLane(source) {
+        let worker;
+        let unavailable = false;
+        function close() {
+            if (worker) worker.terminate();
+            worker = null;
+        }
+        async function run(message, fallback) {
+            if (!unavailable) {
+                try {
+                    if (!worker) {
+                        const url = URL.createObjectURL(new Blob([source()], { type: 'text/javascript' }));
+                        try { worker = new Worker(url); } finally { URL.revokeObjectURL(url); }
+                    }
+                    return await new Promise((resolve, reject) => {
+                        worker.onmessage = ({ data }) => {
+                            if (data.type === 'complete') resolve(data);
+                            // An invalid image shouldn't disable the worker for later rows.
+                            if (data.type === 'error') reject(Object.assign(new Error(data.message), { jobFailed: true }));
+                        };
+                        worker.onerror = worker.onmessageerror = reject;
+                        worker.postMessage(message);
+                    });
+                } catch (error) {
+                    close();
+                    unavailable = !error.jobFailed;
+                    console.warn('[GeoPixelcons++] Background worker failed, using browser fallback.', error);
+                }
+            }
+            return fallback();
+        }
+        return { run, close };
+    }
+
+    async function gppLegacyDecodeCached(image, lane) {
         if (image.hash && gppLegacyDecodeCache.has(image.hash)) return gppLegacyDecodeCache.get(image.hash);
-        const decoded = await gppDecodeImageBlob(image.blob);
+        const decoded = await lane.run({ type: 'ingest', file: image.blob }, () => gppIngestOnMainThread(image.blob, null, true));
+        if (!ArrayBuffer.isView(decoded.indices)) gppUnpackDecoded(decoded);
         if (image.hash) gppLegacyDecodeCache.set(image.hash, decoded);
         return decoded;
     }
@@ -4189,25 +4227,17 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // whole library load.
     async function gppLoadSharedLibraryTemplates(stateById) {
         const images = await gppLegacyListImages();
-        // Serial, not parallel: gppIngestViaWorker's cancellation bookkeeping
-        // (gppIngestToken/gppIngestOperation) is a SINGLE shared module-level
-        // slot, designed for "at most one in-flight ingest, cancellable via
-        // one Cancel button" — not per-call. Firing several decodes
-        // concurrently (tried once, reverted) makes every earlier call's
-        // captured token stop matching gppIngestToken the moment a later
-        // call increments it, so its worker's onmessage guard
-        // (`if (gppIngestToken !== token) return;`) silently drops every
-        // message for every decode but the last one — their promises never
-        // resolve, and this whole function (and therefore Ghost++'s init)
-        // hangs forever whenever the shared library has more than one
-        // template. Loading templates one at a time is the correctness
-        // requirement here, not just an incidental original choice.
+        const lane = gppWorkerLane(gppBuildIngestWorkerSource);
+        const live = new Set(images.map(image => image.hash));
+        for (const hash of gppLegacyDecodeCache.keys()) {
+            if (!live.has(hash)) gppLegacyDecodeCache.delete(hash);
+        }
         const results = [];
         for (const image of images) {
             const templateId = 'legacy_' + image.id;
             const state = stateById.get(templateId) || {};
             try {
-                const decoded = await gppLegacyDecodeCached(image);
+                const decoded = await gppLegacyDecodeCached(image, lane);
                 const core2 = gppCreateCore();
                 results.push({
                     id: templateId,
@@ -4248,6 +4278,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 console.error('[GeoPixelcons++] Ghost++: failed to decode shared history image "' + (image.name || image.id) + '".', err);
             }
         }
+        lane.close();
         return results;
     }
 
@@ -4489,7 +4520,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 
     // Cancellable, yielding main-thread fallback used only when the Worker
     // path itself fails to construct (e.g. blob-URL Workers blocked by CSP).
-    async function gppIngestOnMainThread(file, onProgress) {
+    async function gppIngestOnMainThread(file, onProgress, background = false) {
         const core = gppCreateCore();
         const bitmap = await createImageBitmap(file);
         const canvas = document.createElement('canvas');
@@ -4502,9 +4533,9 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         let width = canvas.width, height = canvas.height;
         const decoded = core.decodePositionHeader(rgba, width, height);
         rgba = decoded.rgba; width = decoded.width; height = decoded.height;
-        const token = ++gppIngestToken;
+        const token = background ? null : ++gppIngestToken;
         const indexed = await core.indexRgbaAsync(rgba, width, height, {
-            isCancelled: () => gppIngestToken !== token,
+            isCancelled: () => !background && gppIngestToken !== token,
             onProgress: (fraction, label) => onProgress && onProgress(0.05 + fraction * 0.94, label),
         });
         return {
@@ -4520,14 +4551,18 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // the Worker/main-thread fallback logic. `blob` need not be a real
     // File (a plain Blob decodes identically); the caller supplies its own
     // name/id/persistence semantics.
+    function gppUnpackDecoded(result) {
+        result.indices = gppCreateCore().makeIndexArray(result.indexType, 0, result.indices);
+        result.palette = new Uint32Array(result.palette);
+        result.counts = new Uint32Array(result.counts);
+        result.mask = new Uint32Array(result.mask);
+    }
+
     async function gppDecodeImageBlob(blob, onProgress) {
         let result;
         try {
             result = await gppIngestViaWorker(blob, onProgress);
-            result.indices = gppCreateCore().makeIndexArray(result.indexType, 0, result.indices);
-            result.palette = new Uint32Array(result.palette);
-            result.counts = new Uint32Array(result.counts);
-            result.mask = new Uint32Array(result.mask);
+            gppUnpackDecoded(result);
         } catch (workerError) {
             console.warn('[GeoPixelcons++] Ghost++: Worker ingest failed, falling back to main thread.', workerError);
             result = await gppIngestOnMainThread(blob, onProgress);
@@ -4987,8 +5022,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // the base64 JSON export below and by the shared-library write-back
     // path for Ghost++'s own JSON-format import (gpp-legacy-bridge.js has
     // no raw source blob for that shape, only decoded fields).
-    async function gppEncodeTemplateToPngBlob(template) {
-        const core = gppCreateCore();
+    async function gppEncodeTemplateToPngBlob(template, core = gppCreateCore(), background = false) {
         let rgba = core.indexedToRgba(template.indices, template.indexType, template.palette);
         let width = template.width;
         let height = template.height;
@@ -4998,47 +5032,46 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             width = encoded.width;
             height = encoded.height;
         }
-        const canvas = document.createElement('canvas');
+        const canvas = background ? new OffscreenCanvas(width, height) : document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         ctx.putImageData(new ImageData(rgba, width, height), 0, 0);
-        return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (background) return canvas.convertToBlob({ type: 'image/png' });
+        return new Promise((resolve, reject) => canvas.toBlob(blob =>
+            blob ? resolve(blob) : reject(new Error('PNG encoding failed.')), 'image/png'));
     }
 
-    // Blob -> base64 via the browser's own native FileReader encoder rather
-    // than a manual arrayBuffer()+Uint8Array+chunked-String.fromCharCode+
-    // btoa() pipeline — this is exactly what the legacy Ghost Template
-    // Manager's own exportToZip/exportSelectedToJson
-    // (ghost-template-manager.js's blobToBase64) has always done, and is
-    // the real fix for "export is slow": the manual chunked-loop approach
-    // spends real main-thread time building up a giant intermediate JS
-    // string one 32K chunk at a time before btoa() even starts, where
-    // FileReader hands the whole conversion to the browser's own
-    // (non-JS-interpreter) implementation in one call.
-    function gppBlobToBase64(blob) {
-        return new Promise((resolve, reject) => {
+    // Encode a complete row off-thread. A Blob crosses the worker boundary
+    // without cloning a large base64 string into the page's JS heap.
+    async function gppExportRow(template, metadata, core, encode, background) {
+        const png = await encode(template, core, background);
+        const hash = core.templateHash(template.indices, template.palette, template.width, template.height);
+        const imageData = await new Promise((resolve, reject) => {
             const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result.split(',')[1]);
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
+            reader.onload = () => resolve(reader.result.slice(reader.result.indexOf(',') + 1));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(png);
         });
+        return new Blob([JSON.stringify({ ...metadata, hash, templateId: hash, imageData })]);
     }
 
-    async function gppTemplateToBase64Png(template) {
-        const blob = await gppEncodeTemplateToPngBlob(template);
-        return gppBlobToBase64(blob);
+    function gppExportWorker(createCore, encode, buildRow) {
+        const core = createCore();
+        self.onmessage = async ({ data }) => {
+            try {
+                const row = await buildRow(data.template, data.metadata, core, encode, true);
+                self.postMessage({ type: 'complete', row });
+            } catch (error) {
+                self.postMessage({ type: 'error', message: error.message });
+            }
+        };
     }
 
-    // Small batches, not a single unbounded Promise.all — each template's
-    // PNG re-encode (gppEncodeTemplateToPngBlob) has no shared mutable
-    // state (its own <canvas>, its own FileReader), so running a few at
-    // once is safe unlike gppIngestViaWorker's single-shared-token design
-    // (see gppLoadSharedLibraryTemplates' own comment on why THAT one must
-    // stay serial) — but encoding dozens of large templates fully in
-    // parallel would still spike memory/GPU pressure for no real gain past
-    // a handful at a time.
-    const GPP_EXPORT_BATCH_SIZE = 4;
+    function gppExportWorkerSource() {
+        return ';(' + gppExportWorker.toString() + ')(' + gppCreateCore.toString() + ',' +
+            gppEncodeTemplateToPngBlob.toString() + ',' + gppExportRow.toString() + ');';
+    }
 
     // Bulk export (Manage Templates modal's "Export selected") — ONE file
     // covering every selected template, in the same
@@ -5054,37 +5087,51 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const core = gppCreateCore();
         const directory = gppDirectory;
         const folderPaths = folders.map(folder => gppFolderChain(folder.id, directory).map(f => f.name));
+        // Two independent encoders bound peak canvas memory. Keep selection
+        // order even when a smaller image finishes before an earlier one.
         const images = new Array(templates.length);
-        let completed = 0;
-        for (let start = 0; start < templates.length; start += GPP_EXPORT_BATCH_SIZE) {
-            const batch = templates.slice(start, start + GPP_EXPORT_BATCH_SIZE);
-            const encoded = await Promise.all(batch.map(template => gppTemplateToBase64Png(template)));
-            batch.forEach((template, i) => {
-                const hash = core.templateHash(template.indices, template.palette, template.width, template.height);
-                images[start + i] = {
-                    id: start + i + 1,
-                    name: template.name || 'Untitled template',
-                    folderPath: gppExportFolderPath(template, directory),
-                    date: Date.now(),
-                    hash,
-                    templateId: hash,
-                    imageData: encoded[i],
-                    mimeType: 'image/png',
-                    lastPaintLayer: template.lastPaintLayer || 'World',
-                    position: template.position || null,
-                    groupNoise: !!template.groupNoise,
-                };
-                completed++;
-                if (onProgress) onProgress(completed / templates.length, 'Exporting ' + (template.name || 'template'));
-            });
+        let next = 0, completed = 0;
+        async function encodeNext() {
+            const lane = gppWorkerLane(gppExportWorkerSource);
+            try {
+                while (next < templates.length) {
+                    const index = next++;
+                    const item = templates[index];
+                    const { indices, indexType, palette, width, height, position } = item;
+                    const template = { indices, indexType, palette, width, height, position };
+                    const metadata = {
+                        id: index + 1,
+                        name: item.name || 'Untitled template',
+                        folderPath: gppExportFolderPath(item, directory),
+                        date: Date.now(),
+                        mimeType: 'image/png',
+                        lastPaintLayer: item.lastPaintLayer || 'World',
+                        position: position || null,
+                        groupNoise: !!item.groupNoise,
+                    };
+                    const { row } = await lane.run({ template, metadata }, async () => ({
+                        row: await gppExportRow(template, metadata, core, gppEncodeTemplateToPngBlob, false),
+                    }));
+                    images[index] = row;
+                    completed++;
+                    if (onProgress) onProgress(completed / templates.length, 'Exporting ' + metadata.name);
+                }
+            } catch (error) {
+                next = templates.length;
+                throw error;
+            } finally {
+                lane.close();
+            }
         }
-        const payload = {
-            version: '1.0',
-            exportDate: new Date().toISOString(),
-            folderPaths,
-            images,
-        };
-        const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        await Promise.all(Array.from({ length: Math.min(2, templates.length) }, encodeNext));
+        const header = JSON.stringify({ version: '1.0', exportDate: new Date().toISOString(), folderPaths });
+        const parts = [header.slice(0, -1) + ',"images":['];
+        images.forEach((row, i) => {
+            if (i) parts.push(',');
+            parts.push(row);
+        });
+        parts.push(']}');
+        const blob = new Blob(parts, { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -7350,8 +7397,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     // since it only does real GPU/canvas work when a resource is
     // missing or its indices/palette reference (transform/flip/rotate
     // creates a fresh array) or dimensions changed.
-    function gppRendererReconcile(state, templates) {
-        const ids = new Set(templates.map(t => t.id));
+    function gppRendererReconcile(state, visible, templates) {
+        const ids = new Set(visible.map(t => t.id));
         for (const id of Array.from(state.resources.keys())) {
             if (!ids.has(id)) gppRendererRemoveTemplateResource(state, id);
         }
@@ -7540,18 +7587,27 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             .slice()
             .sort((a, b) => a.order - b.order);
 
-        gppRendererReconcile(state, templates);
+        // Project once, before any texture uploads. Keep existing resources
+        // while panning, but don't allocate offscreen images on startup.
+        const rects = new Map();
+        const onscreen = templates.filter(template => {
+            const rect = gppRendererProjectTemplate(state.map, turf, grid, template);
+            if (!gppRendererViewportIntersects(rect, viewport.cssWidth, viewport.cssHeight)) return false;
+            rects.set(template, rect);
+            return true;
+        });
+        gppRendererReconcile(state, templates, onscreen);
 
         const settings = gppSettings;
 
-        if (state.gl) gppRendererDrawWebGl(state, viewport, templates, grid, turf, settings);
-        else if (state.ctx2d) gppRendererDrawCanvas2d(state, viewport, templates, grid, turf, settings);
+        if (state.gl) gppRendererDrawWebGl(state, viewport, onscreen, rects, settings);
+        else if (state.ctx2d) gppRendererDrawCanvas2d(state, viewport, onscreen, rects, settings);
 
         // Markers go on top of every template's dots, in the same frame.
         gppRendererDrawErrors(state, viewport, grid, turf, settings, zoom);
     }
 
-    function gppRendererDrawWebGl(state, viewport, templates, grid, turf, settings) {
+    function gppRendererDrawWebGl(state, viewport, templates, rects, settings) {
         const gl = state.gl;
         gl.useProgram(state.program);
         gl.bindBuffer(gl.ARRAY_BUFFER, state.vertexBuffer);
@@ -7567,8 +7623,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             if (effectiveOpacity <= 0) continue; // requirement 4: 0 opacity is fully invisible — skip the draw entirely
             const resource = state.resources.get(template.id);
             if (!resource) continue;
-            const rect = gppRendererProjectTemplate(state.map, turf, grid, template);
-            if (!gppRendererViewportIntersects(rect, viewport.cssWidth, viewport.cssHeight)) continue; // requirement 5: cull
+            const rect = rects.get(template);
 
             gl.uniform4f(loc('u_rect'), rect.x, rect.y, rect.width, rect.height);
             gl.uniform1f(loc('u_opacity'), effectiveOpacity);
@@ -7585,7 +7640,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         }
     }
 
-    function gppRendererDrawCanvas2d(state, viewport, templates, grid, turf, settings) {
+    function gppRendererDrawCanvas2d(state, viewport, templates, rects, settings) {
         const ctx = state.ctx2d;
         for (const template of templates) {
             // gpp-placement.js's "Preview" button — a transient view aid,
@@ -7596,8 +7651,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             if (effectiveOpacity <= 0) continue; // requirement 4
             const resource = state.resources.get(template.id);
             if (!resource) continue;
-            const rect = gppRendererProjectTemplate(state.map, turf, grid, template);
-            if (!gppRendererViewportIntersects(rect, viewport.cssWidth, viewport.cssHeight)) continue; // requirement 5: cull
+            const rect = rects.get(template);
 
             ctx.globalAlpha = effectiveOpacity;
 
@@ -16169,7 +16223,11 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 
             const grid = document.createElement('div');
             grid.className = 'gpp-lib-grid';
-            templates.forEach(template => grid.appendChild(gppLibraryBuildCard(template, focusedId, onChange)));
+            // Startup and scan refreshes also run while the modal is hidden.
+            // Opening it refreshes again, so defer the whole thumbnail grid.
+            if (!container.closest('.gpp-hidden')) {
+                templates.forEach(template => grid.appendChild(gppLibraryBuildCard(template, focusedId, onChange)));
+            }
             gridBody.appendChild(grid);
 
             container.appendChild(gridDetails);

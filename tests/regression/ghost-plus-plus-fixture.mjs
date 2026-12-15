@@ -782,6 +782,16 @@ function buildDriverScript() {
             entries[0].position = { gridX: -17, gridY: 23 };
             const single = await captureExport(() => gppState.exportTemplateAsJson(entries[0]));
             const bulk = await captureExport(() => gppState.exportTemplatesAsJson(entries));
+            const selection = [entries[1], entries[0], entries[1], entries[0], entries[1]];
+            const batch = await captureExport(() => gppState.exportTemplatesAsJson(selection));
+            const rows = JSON.parse(await batch.text()).images;
+            if (rows.length !== selection.length) throw new Error('Missing bulk export rows');
+            selection.forEach((item, i) => {
+                const row = rows[i];
+                const hash = gppCreateCore().templateHash(item.indices, item.palette, item.width, item.height);
+                if (row.id !== i + 1 || row.name !== item.name || row.hash !== hash || row.templateId !== hash ||
+                    !row.imageData.startsWith('iVBOR') || !item.indices.byteLength) throw new Error('Invalid bulk row ' + i);
+            });
             for (const item of entries) await gppState.deleteTemplate(item);
 
             const [fresh] = await gppState.ingestJsonFile(single);

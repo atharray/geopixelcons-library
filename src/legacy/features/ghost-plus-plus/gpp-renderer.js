@@ -681,8 +681,8 @@
     // since it only does real GPU/canvas work when a resource is
     // missing or its indices/palette reference (transform/flip/rotate
     // creates a fresh array) or dimensions changed.
-    function gppRendererReconcile(state, templates) {
-        const ids = new Set(templates.map(t => t.id));
+    function gppRendererReconcile(state, visible, templates) {
+        const ids = new Set(visible.map(t => t.id));
         for (const id of Array.from(state.resources.keys())) {
             if (!ids.has(id)) gppRendererRemoveTemplateResource(state, id);
         }
@@ -871,18 +871,27 @@
             .slice()
             .sort((a, b) => a.order - b.order);
 
-        gppRendererReconcile(state, templates);
+        // Project once, before any texture uploads. Keep existing resources
+        // while panning, but don't allocate offscreen images on startup.
+        const rects = new Map();
+        const onscreen = templates.filter(template => {
+            const rect = gppRendererProjectTemplate(state.map, turf, grid, template);
+            if (!gppRendererViewportIntersects(rect, viewport.cssWidth, viewport.cssHeight)) return false;
+            rects.set(template, rect);
+            return true;
+        });
+        gppRendererReconcile(state, templates, onscreen);
 
         const settings = gppSettings;
 
-        if (state.gl) gppRendererDrawWebGl(state, viewport, templates, grid, turf, settings);
-        else if (state.ctx2d) gppRendererDrawCanvas2d(state, viewport, templates, grid, turf, settings);
+        if (state.gl) gppRendererDrawWebGl(state, viewport, onscreen, rects, settings);
+        else if (state.ctx2d) gppRendererDrawCanvas2d(state, viewport, onscreen, rects, settings);
 
         // Markers go on top of every template's dots, in the same frame.
         gppRendererDrawErrors(state, viewport, grid, turf, settings, zoom);
     }
 
-    function gppRendererDrawWebGl(state, viewport, templates, grid, turf, settings) {
+    function gppRendererDrawWebGl(state, viewport, templates, rects, settings) {
         const gl = state.gl;
         gl.useProgram(state.program);
         gl.bindBuffer(gl.ARRAY_BUFFER, state.vertexBuffer);
@@ -898,8 +907,7 @@
             if (effectiveOpacity <= 0) continue; // requirement 4: 0 opacity is fully invisible — skip the draw entirely
             const resource = state.resources.get(template.id);
             if (!resource) continue;
-            const rect = gppRendererProjectTemplate(state.map, turf, grid, template);
-            if (!gppRendererViewportIntersects(rect, viewport.cssWidth, viewport.cssHeight)) continue; // requirement 5: cull
+            const rect = rects.get(template);
 
             gl.uniform4f(loc('u_rect'), rect.x, rect.y, rect.width, rect.height);
             gl.uniform1f(loc('u_opacity'), effectiveOpacity);
@@ -916,7 +924,7 @@
         }
     }
 
-    function gppRendererDrawCanvas2d(state, viewport, templates, grid, turf, settings) {
+    function gppRendererDrawCanvas2d(state, viewport, templates, rects, settings) {
         const ctx = state.ctx2d;
         for (const template of templates) {
             // gpp-placement.js's "Preview" button — a transient view aid,
@@ -927,8 +935,7 @@
             if (effectiveOpacity <= 0) continue; // requirement 4
             const resource = state.resources.get(template.id);
             if (!resource) continue;
-            const rect = gppRendererProjectTemplate(state.map, turf, grid, template);
-            if (!gppRendererViewportIntersects(rect, viewport.cssWidth, viewport.cssHeight)) continue; // requirement 5: cull
+            const rect = rects.get(template);
 
             ctx.globalAlpha = effectiveOpacity;
 
