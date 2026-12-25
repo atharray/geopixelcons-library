@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.25.0](https://github.com/atharray/geopixelcons-library/compare/v2.24.0...v2.25.0) (2026-12-25)
+
+
+### Features
+
+* add editor backgrounds and an edit shortcut, and fix the bottom controls in narrow windows ([#115](https://github.com/atharray/geopixelcons-library/issues/115)) ([5f1cdd7](https://github.com/atharray/geopixelcons-library/commit/5f1cdd72e8fa169f7ff0b7bebe36ad00b78c2e89))
+
 ## [2.24.0](https://github.com/atharray/geopixelcons-library/compare/v2.23.0...v2.24.0) (2026-12-15)
 
 
