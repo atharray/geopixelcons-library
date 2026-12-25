@@ -189,14 +189,19 @@
                t2()/tc()-themed on purpose, same reasoning either way (dark
                translucent circle, white glyph) reads fine over both. Own
                click listener; z-index:1 keeps it above the menu toggle. */
-            .gpc-pmo-preview-info-btn {
-                position: absolute; top: 2px; right: 2px; z-index: 1;
+            .gpc-pmo-preview-info-btn { top: 2px; right: 2px; }
+            .gpc-pmo-preview-info-btn, .gpc-pmo-preview-frame .gpp-edit-template {
+                position: absolute; z-index: 1;
                 width: 16px; height: 16px; padding: 0; border: none; border-radius: 50%;
                 background: rgba(0,0,0,.55); color: #fff;
                 display: flex; align-items: center; justify-content: center;
                 font-size: 10px; line-height: 1; cursor: pointer;
             }
-            .gpc-pmo-preview-info-btn:hover { background: rgba(0,0,0,.75); }
+            .gpc-pmo-preview-frame .gpp-edit-template {
+                bottom: 2px; left: 2px; width: 22px; height: 22px;
+            }
+            .gpc-pmo-preview-frame .gpp-edit-template svg { width: 14px; height: 14px; }
+            .gpc-pmo-preview-info-btn:hover, .gpc-pmo-preview-frame .gpp-edit-template:hover { background: rgba(0,0,0,.75); }
             /* The larger-preview modal itself (.gpc-preview-modal-*) is
                Ghost++'s own now -- see gpp-preview-modal.js, which injects
                its stylesheet; openTemplatePreviewModal below just delegates. */
@@ -293,6 +298,13 @@
                screen regardless of what else is open -- bumped above every
                modal this codebase uses, not just this file's own. */
             #alertBox { z-index: 100050 !important; }
+            /* GeoPixels cuts this box from 95% of the window to 35% at 768px,
+               which leaves the three columns too little room in a narrow
+               landscape window. Stay near the portrait width until 35% is
+               wide enough. 640px also fits the columns at 125% scale. */
+            @media (min-width: 768px) {
+                #bottomControls { width: max(35%, min(95%, 640px)); }
+            }
             /* Shown in place of #gpc-native-top-bar and .gpc-pmo-controls-
                row once the preview-thumbnail canvas is tapped -- see
                toggleNativeControlsForPlaceholders. Three equal-width columns
@@ -2227,6 +2239,7 @@
                 openTemplatePreviewModal(template);
             });
             previewFrame.appendChild(infoBtn);
+            if (!template.ephemeral) previewFrame.appendChild(gppEditTemplateButton(template));
 
             wrap.appendChild(previewFrame);
             // Safe to call here even though `wrap` itself isn't inserted
@@ -3120,7 +3133,7 @@
         // the DOM. resync() continues to refresh this stylesheet afterward
         // for live theme changes.
         injectStyle();
-        dbgPush('Painting Menu Overhaul: #bottomControls found -- keeping the site-controlled responsive width.', { uiComponent: 'Painting Menu Overhaul' });
+        dbgPush('Painting Menu Overhaul: #bottomControls found -- keeping the site-controlled responsive width, with a minimum in narrow landscape windows.', { uiComponent: 'Painting Menu Overhaul' });
 
         const nativeContainer = bottomControls.querySelector('.control-container-colors');
         if (!nativeContainer) {
