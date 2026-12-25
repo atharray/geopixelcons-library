@@ -1610,10 +1610,11 @@
     const CHANGELOG = [
         {
             version: '2.25.0',
-            date: '2026-12-15',
+            date: '2026-12-25',
             items: [
                 { type: 'added', extensions: ['Ghost++'], text: 'Switch the editor background between transparent, white and black to check contrast without changing any pixels.' },
                 { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Click the pencil at the bottom left of your template preview in the bottom controls to edit it directly.' },
+                { type: 'fixed', extensions: ['Painting Menu Overhaul'], text: 'The bottom controls stay wide enough to use in a narrow landscape window. The template buttons no longer overlap or get cut off.' },
             ]
         },
         {

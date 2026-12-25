@@ -3838,6 +3838,26 @@ function buildDriverScript() {
     menuButton.click();`);
     L.push('    var placeholderReady = await waitFor(function() { var group = document.getElementById("gpc-pmo-placeholder-group"); return group && !group.classList.contains("gpc-hidden"); }, 5000);');
     L.push('    if (!placeholderReady) throw new Error("Painting Menu Overhaul placeholder mode did not open");');
+    // GeoPixels sizes this box at 35% of the window from 768px up, too narrow for three columns.
+    L.push(`    if (!FIXTURE_MOBILE) {
+        if (innerWidth < 768) throw new Error("test setup: expected a landscape window, got " + innerWidth + "px");
+        const siteWidth = document.createElement("style");
+        siteWidth.textContent = ".site-width { position: fixed; width: 35%; }";
+        document.head.append(siteWidth);
+        const reflow = async () => {
+            window.dispatchEvent(new Event("resize"));
+            for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+        };
+        bottom.classList.add("site-width");
+        await reflow();
+        const width = bottom.getBoundingClientRect().width;
+        const cramped = Array.from(document.querySelectorAll(".gpc-pmo-placeholder")).filter(column => column.scrollWidth > column.clientWidth + 1);
+        bottom.classList.remove("site-width");
+        siteWidth.remove();
+        await reflow();
+        if (width < Math.min(640, innerWidth * 0.95) - 1) throw new Error("REGRESSION: bottom controls are only " + width + "px wide in a " + innerWidth + "px window");
+        if (cramped.length) throw new Error("REGRESSION: template columns overflow in a " + innerWidth + "px window: " + cramped.map(column => column.id).join(", "));
+    }`);
     // GeoPixels moves only the native palette into its mobile drawer at the breakpoint.
     L.push(`    const nativeGrid = bottom.querySelector(".control-container-colors");
     const originalHost = nativeGrid.parentElement;
@@ -4450,7 +4470,7 @@ async function runPass(label, forceCanvas2D, minify = false, mobileViewport = fa
     const html = await buildFixtureHtml(forceCanvas2D, minify, mobileViewport);
     let outcome;
     try {
-        const { body, stderr } = await runBrowserFixture(html, mobileViewport ? { windowSize: '390,844' } : {});
+        const { body, stderr } = await runBrowserFixture(html, { windowSize: mobileViewport ? '390,844' : '960,900' });
         const parsed = parseReportBody(body);
         outcome = { label, forceCanvas2D, crashedInfra: false, stderr, parsed };
     } catch (err) {

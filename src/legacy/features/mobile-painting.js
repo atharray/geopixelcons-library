@@ -298,6 +298,13 @@
                screen regardless of what else is open -- bumped above every
                modal this codebase uses, not just this file's own. */
             #alertBox { z-index: 100050 !important; }
+            /* GeoPixels cuts this box from 95% of the window to 35% at 768px,
+               which leaves the three columns too little room in a narrow
+               landscape window. Stay near the portrait width until 35% is
+               wide enough. 640px also fits the columns at 125% scale. */
+            @media (min-width: 768px) {
+                #bottomControls { width: max(35%, min(95%, 640px)); }
+            }
             /* Shown in place of #gpc-native-top-bar and .gpc-pmo-controls-
                row once the preview-thumbnail canvas is tapped -- see
                toggleNativeControlsForPlaceholders. Three equal-width columns
@@ -3126,7 +3133,7 @@
         // the DOM. resync() continues to refresh this stylesheet afterward
         // for live theme changes.
         injectStyle();
-        dbgPush('Painting Menu Overhaul: #bottomControls found -- keeping the site-controlled responsive width.', { uiComponent: 'Painting Menu Overhaul' });
+        dbgPush('Painting Menu Overhaul: #bottomControls found -- keeping the site-controlled responsive width, with a minimum in narrow landscape windows.', { uiComponent: 'Painting Menu Overhaul' });
 
         const nativeContainer = bottomControls.querySelector('.control-container-colors');
         if (!nativeContainer) {

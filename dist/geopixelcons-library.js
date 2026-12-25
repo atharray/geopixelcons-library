@@ -1622,10 +1622,11 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const CHANGELOG = [
         {
             version: '2.25.0',
-            date: '2026-12-15',
+            date: '2026-12-25',
             items: [
                 { type: 'added', extensions: ['Ghost++'], text: 'Switch the editor background between transparent, white and black to check contrast without changing any pixels.' },
                 { type: 'added', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Click the pencil at the bottom left of your template preview in the bottom controls to edit it directly.' },
+                { type: 'fixed', extensions: ['Painting Menu Overhaul'], text: 'The bottom controls stay wide enough to use in a narrow landscape window. The template buttons no longer overlap or get cut off.' },
             ]
         },
         {
@@ -41230,6 +41231,13 @@ if (_settings.profileColorsCollapse) {
                screen regardless of what else is open -- bumped above every
                modal this codebase uses, not just this file's own. */
             #alertBox { z-index: 100050 !important; }
+            /* GeoPixels cuts this box from 95% of the window to 35% at 768px,
+               which leaves the three columns too little room in a narrow
+               landscape window. Stay near the portrait width until 35% is
+               wide enough. 640px also fits the columns at 125% scale. */
+            @media (min-width: 768px) {
+                #bottomControls { width: max(35%, min(95%, 640px)); }
+            }
             /* Shown in place of #gpc-native-top-bar and .gpc-pmo-controls-
                row once the preview-thumbnail canvas is tapped -- see
                toggleNativeControlsForPlaceholders. Three equal-width columns
@@ -44058,7 +44066,7 @@ if (_settings.profileColorsCollapse) {
         // the DOM. resync() continues to refresh this stylesheet afterward
         // for live theme changes.
         injectStyle();
-        dbgPush('Painting Menu Overhaul: #bottomControls found -- keeping the site-controlled responsive width.', { uiComponent: 'Painting Menu Overhaul' });
+        dbgPush('Painting Menu Overhaul: #bottomControls found -- keeping the site-controlled responsive width, with a minimum in narrow landscape windows.', { uiComponent: 'Painting Menu Overhaul' });
 
         const nativeContainer = bottomControls.querySelector('.control-container-colors');
         if (!nativeContainer) {
