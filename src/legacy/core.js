@@ -1612,7 +1612,7 @@
             version: '2.25.1',
             date: '2026-12-29',
             items: [
-                { type: 'fixed', extensions: ['Painting Menu Overhaul'], text: 'Transparent no longer turns into your first color a few seconds after you pick it, which could paint white by mistake. Template colors you own stay selected too. A color you pick here is added to your active palette.' },
+                { type: 'fixed', extensions: ['Painting Menu Overhaul'], text: 'Fixed bug with erroneous palette selection caused by interference with site recurring job' },
             ]
         },
         {
