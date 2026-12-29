@@ -895,6 +895,9 @@
         const normalizedHex = String(hex || '').toUpperCase();
         if (!normalizedHex) return false;
 
+        // The site undoes a selection that isn't in the active palette.
+        if (typeof gppActivatePaintColor === 'function') gppActivatePaintColor(normalizedHex);
+
         const nativeSwatch = document.getElementById(normalizedHex)
             || Array.from(document.querySelectorAll('.control-container-colors .color-swatch'))
                 .find((swatch) => String(swatch.id || '').toUpperCase() === normalizedHex);

@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.25.0';
+    const VERSION = '2.25.1';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1608,6 +1608,13 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.25.1',
+            date: '2026-12-29',
+            items: [
+                { type: 'fixed', extensions: ['Painting Menu Overhaul'], text: 'Fixed bug with erroneous palette selection caused by interference with site recurring job' },
+            ]
+        },
         {
             version: '2.25.0',
             date: '2026-12-25',
