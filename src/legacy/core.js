@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.25.0';
+    const VERSION = '2.25.1';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1608,6 +1608,13 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.25.1',
+            date: '2026-12-29',
+            items: [
+                { type: 'fixed', extensions: ['Painting Menu Overhaul'], text: 'Transparent no longer turns into your first color a few seconds after you pick it, which could paint white by mistake. Template colors you own stay selected too. A color you pick here is added to your active palette.' },
+            ]
+        },
         {
             version: '2.25.0',
             date: '2026-12-25',

@@ -123,6 +123,25 @@
         return Array.isArray(raw) ? raw : [];
     }
 
+    // Adds an owned color to the site's active palette if it isn't there.
+    // Each user-data sync (about every 5s) re-applies the paint color, and
+    // replaces one that isn't active with the player's first active color. So
+    // a color picked from outside that palette (transparent, or a template
+    // color) would silently turn into it mid-painting. These are the same
+    // steps the site's own eyedropper takes.
+    function gppActivatePaintColor(hex) {
+        const script = document.createElement('script');
+        script.textContent = '(function(hex){try{' +
+            'var index=Colors.findIndex(function(color){return String(color).toUpperCase()===hex;});' +
+            'if(index===-1||activeColors.includes(index))return;' +
+            'activeColors.push(index);' +
+            'if(typeof SetColors==="function")SetColors();' +
+            '}catch(error){console.warn("[GeoPixelcons++] Could not add the paint color to the active palette:",error);}' +
+            '})(' + JSON.stringify(String(hex).toUpperCase()) + ');';
+        document.head.appendChild(script);
+        script.remove();
+    }
+
     // One bulk read of every "gridX,gridY" key currently reserved in the
     // native queue (`queuedPixels`, a page-realm `Map` — same realm-mismatch
     // reasoning as the rest of this file: a bare `let` binding, never a

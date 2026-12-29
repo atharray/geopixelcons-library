@@ -1,4 +1,4 @@
-/* GeoPixelcons Library v2.24.0 - readable release bundle */
+/* GeoPixelcons Library v2.25.0 - readable release bundle */
 /* The legacy program is intentionally evaluated only when the shell calls boot(). */
 var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const LIBRARY_VERSION = '2.25.0'; // x-release-please-version
@@ -14,7 +14,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 (function () {
     'use strict';
 
-    const VERSION = '2.25.0';
+    const VERSION = '2.25.1';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1620,6 +1620,13 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.25.1',
+            date: '2026-12-29',
+            items: [
+                { type: 'fixed', extensions: ['Painting Menu Overhaul'], text: 'Transparent no longer turns into your first color a few seconds after you pick it, which could paint white by mistake. Template colors you own stay selected too. A color you pick here is added to your active palette.' },
+            ]
+        },
         {
             version: '2.25.0',
             date: '2026-12-25',
@@ -3529,6 +3536,25 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             '})()'
         );
         return Array.isArray(raw) ? raw : [];
+    }
+
+    // Adds an owned color to the site's active palette if it isn't there.
+    // Each user-data sync (about every 5s) re-applies the paint color, and
+    // replaces one that isn't active with the player's first active color. So
+    // a color picked from outside that palette (transparent, or a template
+    // color) would silently turn into it mid-painting. These are the same
+    // steps the site's own eyedropper takes.
+    function gppActivatePaintColor(hex) {
+        const script = document.createElement('script');
+        script.textContent = '(function(hex){try{' +
+            'var index=Colors.findIndex(function(color){return String(color).toUpperCase()===hex;});' +
+            'if(index===-1||activeColors.includes(index))return;' +
+            'activeColors.push(index);' +
+            'if(typeof SetColors==="function")SetColors();' +
+            '}catch(error){console.warn("[GeoPixelcons++] Could not add the paint color to the active palette:",error);}' +
+            '})(' + JSON.stringify(String(hex).toUpperCase()) + ');';
+        document.head.appendChild(script);
+        script.remove();
     }
 
     // One bulk read of every "gridX,gridY" key currently reserved in the
@@ -41827,6 +41853,9 @@ if (_settings.profileColorsCollapse) {
     function selectNativePaintColor(hex) {
         const normalizedHex = String(hex || '').toUpperCase();
         if (!normalizedHex) return false;
+
+        // The site undoes a selection that isn't in the active palette.
+        if (typeof gppActivatePaintColor === 'function') gppActivatePaintColor(normalizedHex);
 
         const nativeSwatch = document.getElementById(normalizedHex)
             || Array.from(document.querySelectorAll('.control-container-colors .color-swatch'))
