@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.25.1](https://github.com/atharray/geopixelcons-library/compare/v2.25.0...v2.25.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* erroneous palette selection caused by interference with site recurring job ([#117](https://github.com/atharray/geopixelcons-library/issues/117)) ([f0bd89a](https://github.com/atharray/geopixelcons-library/commit/f0bd89a756c1b76dbaad8be67aa09bdc36592003))
+
 ## [2.25.0](https://github.com/atharray/geopixelcons-library/compare/v2.24.0...v2.25.0) (2026-12-25)
 
 
