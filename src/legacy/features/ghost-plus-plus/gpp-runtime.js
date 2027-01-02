@@ -1198,10 +1198,22 @@
         if (!template?.lastPaintLayer) return;
         const options = document.querySelectorAll(gppPaintOptionSelector);
         for (const option of options) {
-            if (option.textContent.trim() !== template.lastPaintLayer) continue;
+            if (option.disabled || option.textContent.trim() !== template.lastPaintLayer) continue;
             if (option.getAttribute('aria-checked') !== 'true') option.click();
             return;
         }
+        gppWarnPaintLayerClosed(template.lastPaintLayer);
+    }
+
+    // The saved layer has closed or is gone. Leave the target and the saved
+    // choice alone, and say where painting will go.
+    function gppWarnPaintLayerClosed(saved) {
+        const current = gppCurrentPaintLayerName();
+        const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        if (!current || typeof page.showAlert !== 'function') return;
+        // The site's alert sits underneath the Ghost++ windows.
+        document.getElementById('alertBox')?.style.setProperty('z-index', '100020');
+        page.showAlert('Paint layer', saved + ' is closed to painting. You are painting on ' + current + '.');
     }
 
     async function gppFocusTemplate(id) {

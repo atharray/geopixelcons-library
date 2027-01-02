@@ -691,29 +691,30 @@ function buildDriverScript() {
         };
         draw('World');
         document.body.appendChild(picker);
-        const checkBadge = (item, expected) => {
+        // The Christmas tree badge is retired: a saved Christmas choice adds no marker.
+        const checkNoBadge = item => {
             const ctx = { selectedIds: new Set() };
             for (const build of [gppLibraryBuildManageRow, gppLibraryBuildManageGridCard]) {
-                const badge = build(item, ctx).querySelector('[aria-label="Paint layer: Christmas"]');
-                if (!!badge !== expected) throw new Error("incorrect badge in " + build.name);
+                if (build(item, ctx).querySelector('[aria-label="Paint layer: Christmas"]')) {
+                    throw new Error("retired badge is back in " + build.name);
+                }
             }
         };
         const originalLayer = template.lastPaintLayer;
         let other;
         try {
             picker.lastChild.click();
-            checkBadge(template, true);
+            checkNoBadge(template);
             other = await gppState.ingestImageFile(await makeTestPngFile('layer-choice.png', 'guildA'));
             if (other.id === template.id) throw new Error('fixture requires two distinct templates');
             picker.id = 'paintLayerOptionsMobile';
             picker.firstChild.click();
-            checkBadge(other, false);
             await gppState.focusTemplate(template.id);
             if (gppCurrentPaintLayerName() !== 'Christmas') throw new Error('first template lost Christmas');
             await gppState.focusTemplate(other.id);
             if (gppCurrentPaintLayerName() !== 'World') throw new Error('second template lost World');
             const stored = await gppLoadTemplateLibrary();
-            checkBadge(stored.find(t => t.id === template.id), true);
+            if (stored.find(t => t.id === template.id).lastPaintLayer !== 'Christmas') throw new Error('Christmas not persisted');
             if (stored.find(t => t.id === other.id).lastPaintLayer !== 'World') throw new Error('World not persisted');
             // Older installations have both rows without a layer key and rows with null.
             const record = (await gppDbGetAll(GPP_STATE_STORE)).find(t => t.id === other.id);
@@ -726,10 +727,22 @@ function buildDriverScript() {
                 gppRestorePaintLayer(loaded);
                 if (gppCurrentPaintLayerName() !== 'World') throw new Error('Older template inherited Christmas');
             }
-            await gppState.focusTemplate(template.id);
-            picker.firstChild.click();
-            checkBadge(template, false);
-            checkBadge((await gppLoadTemplateLibrary()).find(t => t.id === template.id), false);
+            // Christmas has closed while another event is selected: nothing moves, and a notice says so.
+            await gppState.focusTemplate(other.id);
+            draw('Christmas');
+            picker.lastChild.textContent = 'Spring';
+            const notices = [];
+            const originalAlert = window.showAlert;
+            window.showAlert = (title, body) => notices.push(body);
+            try {
+                await gppState.focusTemplate(template.id);
+            } finally {
+                window.showAlert = originalAlert;
+            }
+            if (gppCurrentPaintLayerName() !== 'Spring') throw new Error('closed layer moved the paint target');
+            const kept = (await gppLoadTemplateLibrary()).find(t => t.id === template.id);
+            if (kept.lastPaintLayer !== 'Christmas') throw new Error('closed layer overwrote the saved choice');
+            if (notices.join() !== 'Christmas is closed to painting. You are painting on Spring.') throw new Error('wrong notice: ' + notices);
         } finally {
             picker.remove();
             if (other) await gppDeleteTemplate(other);

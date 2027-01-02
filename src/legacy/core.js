@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.25.1';
+    const VERSION = '2.25.2';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1608,6 +1608,13 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.25.2',
+            date: '2027-01-02',
+            items: [
+                { type: 'changed', extensions: ['Ghost++'], text: 'Removed the Christmas badge and added a notice when a template\'s saved paint layer is closed' },
+            ]
+        },
         {
             version: '2.25.1',
             date: '2026-12-29',

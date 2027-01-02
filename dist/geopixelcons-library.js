@@ -1,4 +1,4 @@
-/* GeoPixelcons Library v2.25.0 - readable release bundle */
+/* GeoPixelcons Library v2.25.1 - readable release bundle */
 /* The legacy program is intentionally evaluated only when the shell calls boot(). */
 var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const LIBRARY_VERSION = '2.25.1'; // x-release-please-version
@@ -14,7 +14,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 (function () {
     'use strict';
 
-    const VERSION = '2.25.1';
+    const VERSION = '2.25.2';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1620,6 +1620,13 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.25.2',
+            date: '2027-01-02',
+            items: [
+                { type: 'changed', extensions: ['Ghost++'], text: 'Removed the Christmas badge and added a notice when a template\'s saved paint layer is closed' },
+            ]
+        },
         {
             version: '2.25.1',
             date: '2026-12-29',
@@ -5259,10 +5266,22 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         if (!template?.lastPaintLayer) return;
         const options = document.querySelectorAll(gppPaintOptionSelector);
         for (const option of options) {
-            if (option.textContent.trim() !== template.lastPaintLayer) continue;
+            if (option.disabled || option.textContent.trim() !== template.lastPaintLayer) continue;
             if (option.getAttribute('aria-checked') !== 'true') option.click();
             return;
         }
+        gppWarnPaintLayerClosed(template.lastPaintLayer);
+    }
+
+    // The saved layer has closed or is gone. Leave the target and the saved
+    // choice alone, and say where painting will go.
+    function gppWarnPaintLayerClosed(saved) {
+        const current = gppCurrentPaintLayerName();
+        const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        if (!current || typeof page.showAlert !== 'function') return;
+        // The site's alert sits underneath the Ghost++ windows.
+        document.getElementById('alertBox')?.style.setProperty('z-index', '100020');
+        page.showAlert('Paint layer', saved + ' is closed to painting. You are painting on ' + current + '.');
     }
 
     async function gppFocusTemplate(id) {
@@ -16300,16 +16319,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         await Promise.all(list.map(t => gppState.persistTemplateState(t)));
     }
 
-    function gppAddLastLayerBadge(label, template) {
-        if (!/christmas/i.test(template.lastPaintLayer || '')) return;
-        const badge = document.createElement('span');
-        badge.textContent = '🎄 ';
-        badge.title = 'Paint layer: ' + template.lastPaintLayer;
-        badge.setAttribute('role', 'img');
-        badge.setAttribute('aria-label', badge.title);
-        label.prepend(badge);
-    }
-
     function gppManageCheckbox(item, ctx, card, grid) {
         const check = document.createElement('input');
         check.type = 'checkbox';
@@ -16405,7 +16414,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         dimsEl.className = 'gpp-lib-row-dims';
         dimsEl.textContent = template.width + '×' + template.height + (template.position ? '' : ' · unplaced');
         meta.appendChild(nameEl);
-        gppAddLastLayerBadge(dimsEl, template);
         meta.appendChild(dimsEl);
         row.appendChild(meta);
 
@@ -16566,7 +16574,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const nameEl = document.createElement('div');
         nameEl.className = 'gpp-lib-manage-grid-name';
         nameEl.textContent = template.name || 'Untitled template';
-        gppAddLastLayerBadge(nameEl, template);
         gppManageEditableName(nameEl, card, template, ctx);
         card.appendChild(nameEl);
 
