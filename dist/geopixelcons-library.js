@@ -5274,14 +5274,26 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     }
 
     // The saved layer has closed or is gone. Leave the target and the saved
-    // choice alone, and say where painting will go.
+    // choice alone, and say where painting will go. With no event open the
+    // saved choice can't be changed, so each saved/current pair is said once.
+    const gppClosedLayerNotices = new Set();
+    let gppClosedLayerNoticeTimer = 0;
     function gppWarnPaintLayerClosed(saved) {
         const current = gppCurrentPaintLayerName();
         const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
         if (!current || typeof page.showAlert !== 'function') return;
-        // The site's alert sits underneath the Ghost++ windows.
-        document.getElementById('alertBox')?.style.setProperty('z-index', '100020');
-        page.showAlert('Paint layer', saved + ' is closed to painting. You are painting on ' + current + '.');
+        const notice = saved + ' is closed to painting. You are painting on ' + current + '.';
+        if (gppClosedLayerNotices.has(notice)) return;
+        gppClosedLayerNotices.add(notice);
+        // The site's alert sits underneath the Ghost++ windows. Lift it only
+        // while this notice is up: the site hides an alert after 3 seconds.
+        const box = document.getElementById('alertBox');
+        if (box) {
+            box.style.setProperty('z-index', '100050');
+            clearTimeout(gppClosedLayerNoticeTimer);
+            gppClosedLayerNoticeTimer = setTimeout(() => box.style.removeProperty('z-index'), 3500);
+        }
+        page.showAlert('Paint layer', notice);
     }
 
     async function gppFocusTemplate(id) {
