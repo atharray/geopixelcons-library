@@ -1023,16 +1023,6 @@
         await Promise.all(list.map(t => gppState.persistTemplateState(t)));
     }
 
-    function gppAddLastLayerBadge(label, template) {
-        if (!/christmas/i.test(template.lastPaintLayer || '')) return;
-        const badge = document.createElement('span');
-        badge.textContent = '🎄 ';
-        badge.title = 'Paint layer: ' + template.lastPaintLayer;
-        badge.setAttribute('role', 'img');
-        badge.setAttribute('aria-label', badge.title);
-        label.prepend(badge);
-    }
-
     function gppManageCheckbox(item, ctx, card, grid) {
         const check = document.createElement('input');
         check.type = 'checkbox';
@@ -1128,7 +1118,6 @@
         dimsEl.className = 'gpp-lib-row-dims';
         dimsEl.textContent = template.width + '×' + template.height + (template.position ? '' : ' · unplaced');
         meta.appendChild(nameEl);
-        gppAddLastLayerBadge(dimsEl, template);
         meta.appendChild(dimsEl);
         row.appendChild(meta);
 
@@ -1289,7 +1278,6 @@
         const nameEl = document.createElement('div');
         nameEl.className = 'gpp-lib-manage-grid-name';
         nameEl.textContent = template.name || 'Untitled template';
-        gppAddLastLayerBadge(nameEl, template);
         gppManageEditableName(nameEl, card, template, ctx);
         card.appendChild(nameEl);
 

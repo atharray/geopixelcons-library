@@ -581,8 +581,8 @@
             });
             observer.observe(watchRoot, { childList: true, subtree: true });
             // 15s matches the same give-up duration ext-map-movement-lock.js
-            // and ext-log-out-button.js already use for their own late-
-            // mounting-element watchers, not an arbitrary pick.
+            // already uses for its own late-mounting-element watcher, not
+            // an arbitrary pick.
             const giveUpTimer = setTimeout(() => {
                 observer.disconnect();
                 dbgPush('Ghost++ opener/native-button: gave up after 15s — #loadGhostImageBtn was never found. The native ghost tool will keep working alongside the Ghost++ button instead of being hidden.', { uiComponent: 'Ghost++ Template Overlay' });

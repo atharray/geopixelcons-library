@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.25.1';
+    const VERSION = '2.25.2';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -32,7 +32,6 @@
         { key: 'extCanvasToggle', name: 'Canvas Visibility Toggle', icon: '👁️', desc: 'Adds a button to the Image Tools (🖼️) dropdown that fades or hides the entire pixel canvas, leaving the base map visible.', features: ['Click the button for an opacity slider with Hide and Show buttons at each end', 'Any partial fade works, which is handy for tracing over existing art', 'Costs nothing to change — it sets the tile layer\'s opacity rather than redrawing anything', 'Always starts visible after a reload so a hidden canvas can never be mistaken for a broken site'] },
         { key: 'extImprovedMapRendering', name: 'Improved Map Rendering', icon: '⚡', desc: 'Brings already-loaded tiles back instantly after zooming or panning, loads a wider ring of tiles around you than the site\'s 3×3, and can cap how much RAM the tile cache uses.', features: ['Redraws cached tiles the moment they come back into view — no waiting for the next server sync', 'Tile loading radius: fetch 5×5 (default), 7×7 or 9×9 tiles around the map centre instead of the site\'s 3×3, so zoomed-out views fill in without panning over every tile', 'Max tile cache (GB): optional budget that evicts the tiles farthest from view once the decoded cache exceeds it — tiles on screen are never evicted', 'Both settings live in this row and apply immediately, with a live readout of the current cache size', 'Changes nothing below the Render Level — pixels still hide there exactly as the site intends'] },
         { key: 'extGuildSearch', name: 'Guild Search Button', icon: '🔎', desc: 'Inserts a search icon button in the guild submenu to open the Guild Search modal — allows searching other guilds without leaving your own.', features: ['Adds a search button directly below the Guild menu button in its submenu', 'Calls the native toggleGuildSearchModal() when clicked'] },
-        { key: 'extLogOutButton', name: 'Log Out Button', icon: '🚪', desc: 'Appends a Log Out button to the bottom of the right controls panel. Hides automatically when you are not logged in.', features: ['Exit-icon Log Out button at the bottom of controls-right', 'Calls the native logOut() when clicked', 'Auto-hides while the user is logged out and reappears on login'] },
         { key: 'ghostPaletteSearch', name: 'Ghost Palette Color Search', icon: '🔍', deprecated: true, ghostPlusPlusGray: true, desc: 'Superseded by Ghost++. Adds a searchable color filter to the native ghost image palette — only useful if Ghost++ is disabled.', features: ['Search ghost palette colors by hex code', 'Hide unmatched colors with a toggle', 'Enable filtered: enable matched colors and disable all others in the ghost palette', 'Enable owned and filtered: enable only owned colors currently shown by filters', 'Real-time glow/highlight on matching swatches'] },
         { key: 'ghostTemplateManager', name: 'Ghost Template Manager', icon: '👻', deprecated: true, ghostPlusPlusGray: true, desc: 'Superseded by Ghost++. Full ghost image template history with import/export and overlay preview on the native ghost tool — only useful if Ghost++ is disabled.', features: ['IndexedDB-backed template history', 'Import/export ghost templates as files', 'Preview overlay on the map', 'Position encoding in image header', 'Duplicate detection'] },
         { key: 'showSyncGhostBtn', name: 'Sync Ghost With Selected Color', icon: '♻️', desc: 'Adds a button to the Image Tools (🖼️) dropdown. When toggled on in-game, changing your active paint color automatically enables only that color in the ghost palette and disables all others.', features: ['Toggle button in the Image Tools dropdown', 'Auto-enables only the currently selected paint color in the ghost palette, disabling the rest', 'Works with Ghost++\'s own focused template as well as the native ghost palette'] },
@@ -46,7 +45,7 @@
         { name: 'Ghost Template', keys: ['ghostPlusPlus', 'showSyncGhostBtn'] },
         { name: 'Map', keys: ['mapMarkers', 'extMapMovementLock', 'regionScreenshot', 'regionsHighscore', 'themeEditor', 'extBlockedUsers', 'extCanvasToggle', 'extImprovedMapRendering'] },
         { name: 'Janitor settings', keys: ['extJanitorView', 'extJanitorColors'] },
-        { name: 'Menuing', keys: ['guildOverhaul', 'extGuildSearch', 'profileColorsCollapse', 'extAutoHoverMenus', 'extPillHoverLabels', 'extLogOutButton'] },
+        { name: 'Menuing', keys: ['guildOverhaul', 'extGuildSearch', 'profileColorsCollapse', 'extAutoHoverMenus', 'extPillHoverLabels'] },
         { name: 'Misc', keys: ['extGoToLastLocation'] },
         { name: 'Deprecated', keys: ['ghostPaletteSearch', 'ghostTemplateManager'] },
     ];
@@ -612,9 +611,6 @@
                 },
                 extGuildSearch: () => {
                     flashEl(document.getElementById('gpc-guild-search-btn'));
-                },
-                extLogOutButton: () => {
-                    flashEl(document.getElementById('gpc-logout-btn'));
                 },
                 mobilePaintingExtension: () => {
                     flashEl(document.getElementById('bottomControls'));
@@ -1608,6 +1604,14 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.25.2',
+            date: '2027-01-02',
+            items: [
+                { type: 'changed', extensions: ['Ghost++'], text: 'Removed the Christmas badge and added a notice when a template\'s saved paint layer is closed' },
+                { type: 'removed', extensions: ['Log Out Button'], text: 'Removed our Log Out button because GeoPixels now has its own in the Menus group' },
+            ]
+        },
         {
             version: '2.25.1',
             date: '2026-12-29',

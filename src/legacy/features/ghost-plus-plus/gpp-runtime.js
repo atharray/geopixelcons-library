@@ -1198,10 +1198,34 @@
         if (!template?.lastPaintLayer) return;
         const options = document.querySelectorAll(gppPaintOptionSelector);
         for (const option of options) {
-            if (option.textContent.trim() !== template.lastPaintLayer) continue;
+            if (option.disabled || option.textContent.trim() !== template.lastPaintLayer) continue;
             if (option.getAttribute('aria-checked') !== 'true') option.click();
             return;
         }
+        gppWarnPaintLayerClosed(template.lastPaintLayer);
+    }
+
+    // The saved layer has closed or is gone. Leave the target and the saved
+    // choice alone, and say where painting will go. With no event open the
+    // saved choice can't be changed, so each saved/current pair is said once.
+    const gppClosedLayerNotices = new Set();
+    let gppClosedLayerNoticeTimer = 0;
+    function gppWarnPaintLayerClosed(saved) {
+        const current = gppCurrentPaintLayerName();
+        const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        if (!current || typeof page.showAlert !== 'function') return;
+        const notice = saved + ' is closed to painting. You are painting on ' + current + '.';
+        if (gppClosedLayerNotices.has(notice)) return;
+        gppClosedLayerNotices.add(notice);
+        // The site's alert sits underneath the Ghost++ windows. Lift it only
+        // while this notice is up: the site hides an alert after 3 seconds.
+        const box = document.getElementById('alertBox');
+        if (box) {
+            box.style.setProperty('z-index', '100050');
+            clearTimeout(gppClosedLayerNoticeTimer);
+            gppClosedLayerNoticeTimer = setTimeout(() => box.style.removeProperty('z-index'), 3500);
+        }
+        page.showAlert('Paint layer', notice);
     }
 
     async function gppFocusTemplate(id) {

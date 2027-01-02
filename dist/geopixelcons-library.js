@@ -1,4 +1,4 @@
-/* GeoPixelcons Library v2.25.0 - readable release bundle */
+/* GeoPixelcons Library v2.25.1 - readable release bundle */
 /* The legacy program is intentionally evaluated only when the shell calls boot(). */
 var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const LIBRARY_VERSION = '2.25.1'; // x-release-please-version
@@ -14,7 +14,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 (function () {
     'use strict';
 
-    const VERSION = '2.25.1';
+    const VERSION = '2.25.2';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -44,7 +44,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         { key: 'extCanvasToggle', name: 'Canvas Visibility Toggle', icon: '👁️', desc: 'Adds a button to the Image Tools (🖼️) dropdown that fades or hides the entire pixel canvas, leaving the base map visible.', features: ['Click the button for an opacity slider with Hide and Show buttons at each end', 'Any partial fade works, which is handy for tracing over existing art', 'Costs nothing to change — it sets the tile layer\'s opacity rather than redrawing anything', 'Always starts visible after a reload so a hidden canvas can never be mistaken for a broken site'] },
         { key: 'extImprovedMapRendering', name: 'Improved Map Rendering', icon: '⚡', desc: 'Brings already-loaded tiles back instantly after zooming or panning, loads a wider ring of tiles around you than the site\'s 3×3, and can cap how much RAM the tile cache uses.', features: ['Redraws cached tiles the moment they come back into view — no waiting for the next server sync', 'Tile loading radius: fetch 5×5 (default), 7×7 or 9×9 tiles around the map centre instead of the site\'s 3×3, so zoomed-out views fill in without panning over every tile', 'Max tile cache (GB): optional budget that evicts the tiles farthest from view once the decoded cache exceeds it — tiles on screen are never evicted', 'Both settings live in this row and apply immediately, with a live readout of the current cache size', 'Changes nothing below the Render Level — pixels still hide there exactly as the site intends'] },
         { key: 'extGuildSearch', name: 'Guild Search Button', icon: '🔎', desc: 'Inserts a search icon button in the guild submenu to open the Guild Search modal — allows searching other guilds without leaving your own.', features: ['Adds a search button directly below the Guild menu button in its submenu', 'Calls the native toggleGuildSearchModal() when clicked'] },
-        { key: 'extLogOutButton', name: 'Log Out Button', icon: '🚪', desc: 'Appends a Log Out button to the bottom of the right controls panel. Hides automatically when you are not logged in.', features: ['Exit-icon Log Out button at the bottom of controls-right', 'Calls the native logOut() when clicked', 'Auto-hides while the user is logged out and reappears on login'] },
         { key: 'ghostPaletteSearch', name: 'Ghost Palette Color Search', icon: '🔍', deprecated: true, ghostPlusPlusGray: true, desc: 'Superseded by Ghost++. Adds a searchable color filter to the native ghost image palette — only useful if Ghost++ is disabled.', features: ['Search ghost palette colors by hex code', 'Hide unmatched colors with a toggle', 'Enable filtered: enable matched colors and disable all others in the ghost palette', 'Enable owned and filtered: enable only owned colors currently shown by filters', 'Real-time glow/highlight on matching swatches'] },
         { key: 'ghostTemplateManager', name: 'Ghost Template Manager', icon: '👻', deprecated: true, ghostPlusPlusGray: true, desc: 'Superseded by Ghost++. Full ghost image template history with import/export and overlay preview on the native ghost tool — only useful if Ghost++ is disabled.', features: ['IndexedDB-backed template history', 'Import/export ghost templates as files', 'Preview overlay on the map', 'Position encoding in image header', 'Duplicate detection'] },
         { key: 'showSyncGhostBtn', name: 'Sync Ghost With Selected Color', icon: '♻️', desc: 'Adds a button to the Image Tools (🖼️) dropdown. When toggled on in-game, changing your active paint color automatically enables only that color in the ghost palette and disables all others.', features: ['Toggle button in the Image Tools dropdown', 'Auto-enables only the currently selected paint color in the ghost palette, disabling the rest', 'Works with Ghost++\'s own focused template as well as the native ghost palette'] },
@@ -58,7 +57,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         { name: 'Ghost Template', keys: ['ghostPlusPlus', 'showSyncGhostBtn'] },
         { name: 'Map', keys: ['mapMarkers', 'extMapMovementLock', 'regionScreenshot', 'regionsHighscore', 'themeEditor', 'extBlockedUsers', 'extCanvasToggle', 'extImprovedMapRendering'] },
         { name: 'Janitor settings', keys: ['extJanitorView', 'extJanitorColors'] },
-        { name: 'Menuing', keys: ['guildOverhaul', 'extGuildSearch', 'profileColorsCollapse', 'extAutoHoverMenus', 'extPillHoverLabels', 'extLogOutButton'] },
+        { name: 'Menuing', keys: ['guildOverhaul', 'extGuildSearch', 'profileColorsCollapse', 'extAutoHoverMenus', 'extPillHoverLabels'] },
         { name: 'Misc', keys: ['extGoToLastLocation'] },
         { name: 'Deprecated', keys: ['ghostPaletteSearch', 'ghostTemplateManager'] },
     ];
@@ -624,9 +623,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
                 },
                 extGuildSearch: () => {
                     flashEl(document.getElementById('gpc-guild-search-btn'));
-                },
-                extLogOutButton: () => {
-                    flashEl(document.getElementById('gpc-logout-btn'));
                 },
                 mobilePaintingExtension: () => {
                     flashEl(document.getElementById('bottomControls'));
@@ -1620,6 +1616,14 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.25.2',
+            date: '2027-01-02',
+            items: [
+                { type: 'changed', extensions: ['Ghost++'], text: 'Removed the Christmas badge and added a notice when a template\'s saved paint layer is closed' },
+                { type: 'removed', extensions: ['Log Out Button'], text: 'Removed our Log Out button because GeoPixels now has its own in the Menus group' },
+            ]
+        },
         {
             version: '2.25.1',
             date: '2026-12-29',
@@ -5259,10 +5263,34 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         if (!template?.lastPaintLayer) return;
         const options = document.querySelectorAll(gppPaintOptionSelector);
         for (const option of options) {
-            if (option.textContent.trim() !== template.lastPaintLayer) continue;
+            if (option.disabled || option.textContent.trim() !== template.lastPaintLayer) continue;
             if (option.getAttribute('aria-checked') !== 'true') option.click();
             return;
         }
+        gppWarnPaintLayerClosed(template.lastPaintLayer);
+    }
+
+    // The saved layer has closed or is gone. Leave the target and the saved
+    // choice alone, and say where painting will go. With no event open the
+    // saved choice can't be changed, so each saved/current pair is said once.
+    const gppClosedLayerNotices = new Set();
+    let gppClosedLayerNoticeTimer = 0;
+    function gppWarnPaintLayerClosed(saved) {
+        const current = gppCurrentPaintLayerName();
+        const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+        if (!current || typeof page.showAlert !== 'function') return;
+        const notice = saved + ' is closed to painting. You are painting on ' + current + '.';
+        if (gppClosedLayerNotices.has(notice)) return;
+        gppClosedLayerNotices.add(notice);
+        // The site's alert sits underneath the Ghost++ windows. Lift it only
+        // while this notice is up: the site hides an alert after 3 seconds.
+        const box = document.getElementById('alertBox');
+        if (box) {
+            box.style.setProperty('z-index', '100050');
+            clearTimeout(gppClosedLayerNoticeTimer);
+            gppClosedLayerNoticeTimer = setTimeout(() => box.style.removeProperty('z-index'), 3500);
+        }
+        page.showAlert('Paint layer', notice);
     }
 
     async function gppFocusTemplate(id) {
@@ -6032,8 +6060,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             });
             observer.observe(watchRoot, { childList: true, subtree: true });
             // 15s matches the same give-up duration ext-map-movement-lock.js
-            // and ext-log-out-button.js already use for their own late-
-            // mounting-element watchers, not an arbitrary pick.
+            // already uses for its own late-mounting-element watcher, not
+            // an arbitrary pick.
             const giveUpTimer = setTimeout(() => {
                 observer.disconnect();
                 dbgPush('Ghost++ opener/native-button: gave up after 15s — #loadGhostImageBtn was never found. The native ghost tool will keep working alongside the Ghost++ button instead of being hidden.', { uiComponent: 'Ghost++ Template Overlay' });
@@ -16300,16 +16328,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         await Promise.all(list.map(t => gppState.persistTemplateState(t)));
     }
 
-    function gppAddLastLayerBadge(label, template) {
-        if (!/christmas/i.test(template.lastPaintLayer || '')) return;
-        const badge = document.createElement('span');
-        badge.textContent = '🎄 ';
-        badge.title = 'Paint layer: ' + template.lastPaintLayer;
-        badge.setAttribute('role', 'img');
-        badge.setAttribute('aria-label', badge.title);
-        label.prepend(badge);
-    }
-
     function gppManageCheckbox(item, ctx, card, grid) {
         const check = document.createElement('input');
         check.type = 'checkbox';
@@ -16405,7 +16423,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         dimsEl.className = 'gpp-lib-row-dims';
         dimsEl.textContent = template.width + '×' + template.height + (template.position ? '' : ' · unplaced');
         meta.appendChild(nameEl);
-        gppAddLastLayerBadge(dimsEl, template);
         meta.appendChild(dimsEl);
         row.appendChild(meta);
 
@@ -16566,7 +16583,6 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         const nameEl = document.createElement('div');
         nameEl.className = 'gpp-lib-manage-grid-name';
         nameEl.textContent = template.name || 'Untitled template';
-        gppAddLastLayerBadge(nameEl, template);
         gppManageEditableName(nameEl, card, template, ctx);
         card.appendChild(nameEl);
 
@@ -18911,8 +18927,8 @@ window.changeColor=function(color){
         });
         observer.observe(watchRoot, { childList: true, subtree: true });
         // 15s matches the same give-up duration gppReplaceNativeOpener (and
-        // ext-map-movement-lock.js / ext-log-out-button.js) already use for
-        // their own late-mounting-element watchers.
+        // ext-map-movement-lock.js) already use for their own late-mounting-
+        // element watchers.
         const giveUpTimer = setTimeout(() => {
             observer.disconnect();
             dbgPush('Sync Ghost With Selected Color: gave up after 15s -- #imageGroupDropdown was never found, so the button could not be mounted at all.', { uiComponent: 'Sync Ghost With Selected Color' });
@@ -39004,139 +39020,6 @@ window.__gpcCanvasToggle = {
             _featureStatus.extGuildSearch = 'error';
             dbgPush(`Guild Search init failed: ${err && err.message ? err.message : String(err)}`, { error: err, uiComponent: 'Guild Search' });
             console.error('[GeoPixelcons++] ❌ Guild Search button failed:', err);
-        }
-    }
-
-
-
-    // ============================================================
-    //  EXTENSION: Log Out Button [extLogOutButton]
-    // ============================================================
-    if (_settings.extLogOutButton) {
-        try {
-            (function _ext_logOutButton() {
-
-    const BUTTON_ID = 'gpc-logout-btn';
-
-    function installStyles() {
-        if (document.getElementById('gpc-logout-style')) return;
-        const style = document.createElement('style');
-        style.id = 'gpc-logout-style';
-        style.textContent = `
-            #${BUTTON_ID} {
-                width: 40px;
-                height: 40px;
-                border-radius: 9999px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                cursor: pointer;
-                user-select: none;
-                border: 1px solid var(--color-red-300, #fca5a5);
-                background: var(--color-red-50, #fff1f2);
-                color: var(--color-red-600, #dc2626);
-                box-shadow: 0 1px 3px rgba(0,0,0,0.16);
-                font-size: 18px;
-                line-height: 1;
-                transition: background 0.15s, border-color 0.15s, transform 0.12s;
-            }
-            #${BUTTON_ID}:hover {
-                background: var(--color-red-100, #ffe4e6);
-            }
-            #${BUTTON_ID}:active {
-                transform: scale(0.94);
-            }
-        `;
-        document.head.appendChild(style);
-    }
-
-    function doLogOut() {
-        const pageWindow = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
-        if (typeof pageWindow.logOut === 'function') {
-            pageWindow.logOut();
-            return;
-        }
-        const script = document.createElement('script');
-        script.textContent = 'if(typeof logOut==="function")logOut();';
-        document.head.appendChild(script);
-        script.remove();
-    }
-
-    function isLoggedIn() {
-        const div = document.getElementById('g_id_signin');
-        return !!(div && div.classList.contains('hidden'));
-    }
-
-    function watchSignInDiv(btn) {
-        const div = document.getElementById('g_id_signin');
-        if (div) {
-            const obs = new MutationObserver(() => {
-                btn.style.display = isLoggedIn() ? '' : 'none';
-            });
-            obs.observe(div, { attributes: true, attributeFilter: ['class'] });
-            return;
-        }
-        // g_id_signin not yet in DOM — watch for it
-        const bodyObs = new MutationObserver(() => {
-            const d = document.getElementById('g_id_signin');
-            if (!d) return;
-            bodyObs.disconnect();
-            btn.style.display = isLoggedIn() ? '' : 'none';
-            const obs = new MutationObserver(() => {
-                btn.style.display = isLoggedIn() ? '' : 'none';
-            });
-            obs.observe(d, { attributes: true, attributeFilter: ['class'] });
-        });
-        bodyObs.observe(document.body, { childList: true, subtree: true });
-        setTimeout(() => bodyObs.disconnect(), 30000);
-    }
-
-    function createButton(controlsRight) {
-        if (document.getElementById(BUTTON_ID)) return;
-        const btn = document.createElement('button');
-        btn.id = BUTTON_ID;
-        btn.type = 'button';
-        btn.title = 'Log Out';
-        // Exit / log-out icon (arrow leaving a door)
-        btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>';
-        btn.style.display = isLoggedIn() ? '' : 'none';
-        btn.addEventListener('click', doLogOut);
-        controlsRight.appendChild(btn);
-        watchSignInDiv(btn);
-    }
-
-    function init() {
-        installStyles();
-
-        const controlsRight = document.getElementById('controls-right');
-        if (controlsRight) {
-            createButton(controlsRight);
-            return;
-        }
-
-        const observer = new MutationObserver(() => {
-            const container = document.getElementById('controls-right');
-            if (!container) return;
-            observer.disconnect();
-            createButton(container);
-        });
-        observer.observe(document.body, { childList: true, subtree: true });
-        setTimeout(() => observer.disconnect(), 15000);
-    }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
-    } else {
-        init();
-    }
-
-            })();
-            _featureStatus.extLogOutButton = 'ok';
-            console.log('[GeoPixelcons++] ✅ Log Out Button loaded');
-        } catch (err) {
-            _featureStatus.extLogOutButton = 'error';
-            dbgPush(`Log Out Button init failed: ${err && err.message ? err.message : String(err)}`, { error: err, uiComponent: 'Log Out Button' });
-            console.error('[GeoPixelcons++] ❌ Log Out Button failed:', err);
         }
     }
 

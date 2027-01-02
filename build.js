@@ -49,7 +49,6 @@ const LEGACY_SOURCE_ORDER = [
     'src/legacy/features/ext-canvas-toggle.js',
     'src/legacy/features/ext-improved-map-rendering.js',
     'src/legacy/features/ext-guild-search.js',
-    'src/legacy/features/ext-log-out-button.js',
     'src/legacy/features/theme-editor.js',
     'src/legacy/features/map-markers.js',
     'src/legacy/features/profile-colors-collapse.js',
