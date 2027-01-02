@@ -2609,6 +2609,53 @@
         });
     }
 
+    // A menu opens upward from its button's left edge, so on a phone the ones
+    // near the right edge ran off screen, and with the paint menu docked at
+    // the top they ran off the top. On a phone, nudge an open menu back inside,
+    // open it downward when there is more room there, and let it scroll when
+    // it fits neither way. Offsets are in the menu's own pixels, so a scaled
+    // paint menu still lands right. Desktop placement is not touched.
+    function placeControlsRowMenu(menu) {
+        menu.style.left = '';
+        menu.style.top = '';
+        menu.style.bottom = '';
+        const rect = menu.getBoundingClientRect();
+        if (!rect.width || window.matchMedia('(min-width: 768px)').matches) {
+            menu.style.maxHeight = '';
+            menu.style.overflowY = '';
+            return;
+        }
+        const scale = rect.width / menu.offsetWidth || 1;
+        const edge = 4;
+        const viewWidth = document.documentElement.clientWidth;
+        const left = Math.max(edge, Math.min(rect.left, viewWidth - edge - rect.width));
+        if (left !== rect.left) menu.style.left = `${(left - rect.left) / scale}px`;
+
+        const anchor = menu.parentElement.getBoundingClientRect();
+        const height = (menu.scrollHeight + menu.offsetHeight - menu.clientHeight) * scale;
+        const above = anchor.top - 4 * scale - edge;
+        const below = window.innerHeight - anchor.bottom - 4 * scale - edge;
+        const down = height > above && below > above;
+        if (down) {
+            menu.style.bottom = 'auto';
+            menu.style.top = 'calc(100% + 4px)';
+        }
+        const room = down ? below : above;
+        const maxHeight = height > room ? `${Math.floor(room / scale)}px` : '';
+        if (menu.style.maxHeight !== maxHeight) {
+            menu.style.maxHeight = maxHeight;
+            menu.style.overflowY = maxHeight ? 'auto' : '';
+            if (menu.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    // The size observer covers opening and rows appearing inside an open menu.
+    function keepControlsRowMenuOnScreen(menu) {
+        const place = () => placeControlsRowMenu(menu);
+        new ResizeObserver(place).observe(menu);
+        window.addEventListener('resize', place);
+    }
+
     // Generic small popup-menu button. Used for both the "Enable" and
     // "Get hex values" menus -- Ghost++'s own filter-dropdown DOM pattern
     // (trigger button + absolutely-positioned menu) without reusing its
@@ -2632,6 +2679,7 @@
         menu.className = 'gpc-ctrl-menu';
         const closeMenu = () => menu.classList.remove('gpc-open');
         openControlsRowMenus.push(closeMenu);
+        keepControlsRowMenuOnScreen(menu);
         optionDefs.forEach(({ text, onClick, closeOnClick = true }) => {
             const option = document.createElement('div');
             option.className = 'gpc-ctrl-menu-option';
@@ -2747,6 +2795,7 @@
         countSubRow.append(countMinInput, countDash, countMaxInput);
         const closeMenu = () => menu.classList.remove('gpc-open');
         openControlsRowMenus.push(closeMenu);
+        keepControlsRowMenuOnScreen(menu);
         let countRangeToggle = null;
         const localFilterInputs = new Map();
         optionDefs.forEach(({ value, text, checked }) => {

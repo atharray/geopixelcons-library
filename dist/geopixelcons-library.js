@@ -316,6 +316,24 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         (document.head || document.documentElement).appendChild(style);
     })();
 
+    // GeoPixels++ lifts the right-hand column above the left one (z-index 20).
+    // Signed out, the Google sign-in button makes that column wide enough to
+    // cover the top-left buttons, so what is in the column takes presses but
+    // the empty rest of its box does not. The sign-in button itself can still
+    // lie over an open top-left menu, so an open menu goes above it.
+    (function gpcPassPressesThroughRightColumn() {
+        const id = 'gpc-controls-right-passthrough-style';
+        if (document.getElementById(id)) return;
+        const style = document.createElement('style');
+        style.id = id;
+        style.textContent = `
+            #controls-right { pointer-events: none; }
+            #controls-right > * { pointer-events: auto; }
+            #controls-left:has(.dropdown-menu:not(.hidden)) { z-index: 21; }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+    })();
+
     // ============================================================
     //  SHARED FLOATING-PANEL DRAG
     //  Pointer Events so touch and pen drag like the mouse, clamped to
@@ -1622,6 +1640,8 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             items: [
                 { type: 'changed', extensions: ['Paint Menu Controls'], text: 'The paint menu\'s collapse button now hides the palette instead of sliding the menu off screen' },
                 { type: 'fixed', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Fixed the Filter menu closing when you tick an option or type a pixel count' },
+                { type: 'fixed', extensions: ['Painting Menu Overhaul'], text: 'Fixed the toolbar menus running off the screen on phones' },
+                { type: 'fixed', extensions: ['Misc'], text: 'Fixed the top-left buttons not responding when signed out' },
             ]
         },
         {
@@ -43458,6 +43478,53 @@ if (_settings.profileColorsCollapse) {
         });
     }
 
+    // A menu opens upward from its button's left edge, so on a phone the ones
+    // near the right edge ran off screen, and with the paint menu docked at
+    // the top they ran off the top. On a phone, nudge an open menu back inside,
+    // open it downward when there is more room there, and let it scroll when
+    // it fits neither way. Offsets are in the menu's own pixels, so a scaled
+    // paint menu still lands right. Desktop placement is not touched.
+    function placeControlsRowMenu(menu) {
+        menu.style.left = '';
+        menu.style.top = '';
+        menu.style.bottom = '';
+        const rect = menu.getBoundingClientRect();
+        if (!rect.width || window.matchMedia('(min-width: 768px)').matches) {
+            menu.style.maxHeight = '';
+            menu.style.overflowY = '';
+            return;
+        }
+        const scale = rect.width / menu.offsetWidth || 1;
+        const edge = 4;
+        const viewWidth = document.documentElement.clientWidth;
+        const left = Math.max(edge, Math.min(rect.left, viewWidth - edge - rect.width));
+        if (left !== rect.left) menu.style.left = `${(left - rect.left) / scale}px`;
+
+        const anchor = menu.parentElement.getBoundingClientRect();
+        const height = (menu.scrollHeight + menu.offsetHeight - menu.clientHeight) * scale;
+        const above = anchor.top - 4 * scale - edge;
+        const below = window.innerHeight - anchor.bottom - 4 * scale - edge;
+        const down = height > above && below > above;
+        if (down) {
+            menu.style.bottom = 'auto';
+            menu.style.top = 'calc(100% + 4px)';
+        }
+        const room = down ? below : above;
+        const maxHeight = height > room ? `${Math.floor(room / scale)}px` : '';
+        if (menu.style.maxHeight !== maxHeight) {
+            menu.style.maxHeight = maxHeight;
+            menu.style.overflowY = maxHeight ? 'auto' : '';
+            if (menu.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    // The size observer covers opening and rows appearing inside an open menu.
+    function keepControlsRowMenuOnScreen(menu) {
+        const place = () => placeControlsRowMenu(menu);
+        new ResizeObserver(place).observe(menu);
+        window.addEventListener('resize', place);
+    }
+
     // Generic small popup-menu button. Used for both the "Enable" and
     // "Get hex values" menus -- Ghost++'s own filter-dropdown DOM pattern
     // (trigger button + absolutely-positioned menu) without reusing its
@@ -43481,6 +43548,7 @@ if (_settings.profileColorsCollapse) {
         menu.className = 'gpc-ctrl-menu';
         const closeMenu = () => menu.classList.remove('gpc-open');
         openControlsRowMenus.push(closeMenu);
+        keepControlsRowMenuOnScreen(menu);
         optionDefs.forEach(({ text, onClick, closeOnClick = true }) => {
             const option = document.createElement('div');
             option.className = 'gpc-ctrl-menu-option';
@@ -43596,6 +43664,7 @@ if (_settings.profileColorsCollapse) {
         countSubRow.append(countMinInput, countDash, countMaxInput);
         const closeMenu = () => menu.classList.remove('gpc-open');
         openControlsRowMenus.push(closeMenu);
+        keepControlsRowMenuOnScreen(menu);
         let countRangeToggle = null;
         const localFilterInputs = new Map();
         optionDefs.forEach(({ value, text, checked }) => {
