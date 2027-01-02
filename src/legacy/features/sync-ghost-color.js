@@ -138,8 +138,8 @@ window.changeColor=function(color){
         });
         observer.observe(watchRoot, { childList: true, subtree: true });
         // 15s matches the same give-up duration gppReplaceNativeOpener (and
-        // ext-map-movement-lock.js / ext-log-out-button.js) already use for
-        // their own late-mounting-element watchers.
+        // ext-map-movement-lock.js) already use for their own late-mounting-
+        // element watchers.
         const giveUpTimer = setTimeout(() => {
             observer.disconnect();
             dbgPush('Sync Ghost With Selected Color: gave up after 15s -- #imageGroupDropdown was never found, so the button could not be mounted at all.', { uiComponent: 'Sync Ghost With Selected Color' });
