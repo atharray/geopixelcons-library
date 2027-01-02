@@ -1609,6 +1609,7 @@
             date: '2027-01-02',
             items: [
                 { type: 'changed', extensions: ['Paint Menu Controls'], text: 'The paint menu\'s collapse button now hides the palette instead of sliding the menu off screen' },
+                { type: 'fixed', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Fixed the Filter menu closing when you tick an option or type a pixel count' },
             ]
         },
         {

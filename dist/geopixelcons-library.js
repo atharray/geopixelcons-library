@@ -1621,6 +1621,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
             date: '2027-01-02',
             items: [
                 { type: 'changed', extensions: ['Paint Menu Controls'], text: 'The paint menu\'s collapse button now hides the palette instead of sliding the menu off screen' },
+                { type: 'fixed', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Fixed the Filter menu closing when you tick an option or type a pixel count' },
             ]
         },
         {
@@ -10554,7 +10555,10 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
         if (!container) return;
         const scanBtn = Array.from(container.querySelectorAll('button'))
             .find(btn => /^(Scan progress|Scanning…)$/.test(btn.textContent.trim()));
-        if (scanBtn && !scanBtn.disabled) scanBtn.click();
+        // The click goes to the button alone. One that bubbles to document
+        // reads as a click outside the Filter and Enable menus, which closed
+        // them on every tick and every typed digit.
+        if (scanBtn && !scanBtn.disabled) scanBtn.dispatchEvent(new MouseEvent('click', { bubbles: false }));
     }
 
     // ── gpp-init.js render-function contract ───────────────────────────
