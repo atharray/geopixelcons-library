@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.25.2';
+    const VERSION = '2.25.3';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -300,6 +300,24 @@
                 user-select: none !important;
                 -webkit-touch-callout: none !important;
             }
+        `;
+        (document.head || document.documentElement).appendChild(style);
+    })();
+
+    // GeoPixels++ lifts the right-hand column above the left one (z-index 20).
+    // Signed out, the Google sign-in button makes that column wide enough to
+    // cover the top-left buttons, so what is in the column takes presses but
+    // the empty rest of its box does not. The sign-in button itself can still
+    // lie over an open top-left menu, so an open menu goes above it.
+    (function gpcPassPressesThroughRightColumn() {
+        const id = 'gpc-controls-right-passthrough-style';
+        if (document.getElementById(id)) return;
+        const style = document.createElement('style');
+        style.id = id;
+        style.textContent = `
+            #controls-right { pointer-events: none; }
+            #controls-right > * { pointer-events: auto; }
+            #controls-left:has(.dropdown-menu:not(.hidden)) { z-index: 21; }
         `;
         (document.head || document.documentElement).appendChild(style);
     })();
@@ -1604,6 +1622,16 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.25.3',
+            date: '2027-01-02',
+            items: [
+                { type: 'changed', extensions: ['Paint Menu Controls'], text: 'The paint menu\'s collapse button now hides the palette instead of sliding the menu off screen' },
+                { type: 'fixed', extensions: ['Ghost++', 'Painting Menu Overhaul'], text: 'Fixed the Filter menu closing when you tick an option or type a pixel count' },
+                { type: 'fixed', extensions: ['Painting Menu Overhaul'], text: 'Fixed the toolbar menus running off the screen on phones' },
+                { type: 'fixed', extensions: ['Misc'], text: 'Fixed the top-left buttons not responding when signed out' },
+            ]
+        },
         {
             version: '2.25.2',
             date: '2027-01-02',

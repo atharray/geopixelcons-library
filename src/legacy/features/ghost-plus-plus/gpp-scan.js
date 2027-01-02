@@ -800,7 +800,10 @@
         if (!container) return;
         const scanBtn = Array.from(container.querySelectorAll('button'))
             .find(btn => /^(Scan progress|Scanning…)$/.test(btn.textContent.trim()));
-        if (scanBtn && !scanBtn.disabled) scanBtn.click();
+        // The click goes to the button alone. One that bubbles to document
+        // reads as a click outside the Filter and Enable menus, which closed
+        // them on every tick and every typed digit.
+        if (scanBtn && !scanBtn.disabled) scanBtn.dispatchEvent(new MouseEvent('click', { bubbles: false }));
     }
 
     // ── gpp-init.js render-function contract ───────────────────────────
