@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.25.3](https://github.com/atharray/geopixelcons-library/compare/v2.25.2...v2.25.3) (2027-01-02)
+
+
+### Bug Fixes
+
+* fold the paint menu in place, and fix phone menus and signed-out top buttons ([#122](https://github.com/atharray/geopixelcons-library/issues/122)) ([bdfc21f](https://github.com/atharray/geopixelcons-library/commit/bdfc21f26aade06114b1e891ef2a6f4ae1f5fdc9)), closes [#119](https://github.com/atharray/geopixelcons-library/issues/119)
+
 ## [2.25.2](https://github.com/atharray/geopixelcons-library/compare/v2.25.1...v2.25.2) (2027-01-02)
 
 
