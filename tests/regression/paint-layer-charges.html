@@ -78,6 +78,22 @@
             await tick();
             check(!document.querySelector('.gpc-pmc-scale-root .control-container-colors, .gpc-pmc-scale-root #mobileColorsDrawer').getClientRects().length, 'Palette still visible');
             check(paint.getClientRects().length && panel.querySelector('[role=radio]').getClientRects().length, 'Paint or layers hidden while collapsed');
+            // With no event the site hides both layer pickers; folding must still hide the palette in place.
+            document.getElementById('gpc-hide-paint-toggle').click();
+            events.length = 0;
+            draw();
+            const pickers = [document.getElementById('paintLayerBar'), document.getElementById('paintLayerOptionsMobile')];
+            pickers.forEach(el => el.classList.add('hidden'));
+            await tick();
+            const controls = document.getElementById('bottomControls');
+            const unfolded = controls.style.transform;
+            document.getElementById('gpc-hide-paint-toggle').click();
+            await tick();
+            check(controls.style.transform === unfolded && !unfolded.includes('translateY'), 'Folding moved the panel');
+            check(!document.querySelector('.gpc-pmc-scale-root .control-container-colors, .gpc-pmc-scale-root #mobileColorsDrawer').getClientRects().length, 'World only: palette still visible');
+            check(paint.getClientRects().length, 'World only: Paint hidden');
+            check(pickers.every(el => !el.getClientRects().length), 'World only: folding un-hid a layer picker');
+            if (mobile) check(!document.getElementById('mobileColorsToggle').getClientRects().length, 'World only: Colors toggle visible');
             document.getElementById('result').textContent = 'PASS';
         } catch (err) { document.getElementById('result').textContent = 'FAIL ' + err.message; }
     });

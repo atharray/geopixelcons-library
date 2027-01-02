@@ -2,7 +2,7 @@
 (function () {
     'use strict';
 
-    const VERSION = '2.25.2';
+    const VERSION = '2.25.3';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1604,6 +1604,13 @@
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.25.3',
+            date: '2027-01-02',
+            items: [
+                { type: 'changed', extensions: ['Paint Menu Controls'], text: 'The paint menu\'s collapse button now hides the palette instead of sliding the menu off screen' },
+            ]
+        },
         {
             version: '2.25.2',
             date: '2027-01-02',

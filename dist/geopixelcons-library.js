@@ -1,4 +1,4 @@
-/* GeoPixelcons Library v2.25.1 - readable release bundle */
+/* GeoPixelcons Library v2.25.2 - readable release bundle */
 /* The legacy program is intentionally evaluated only when the shell calls boot(). */
 var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     const LIBRARY_VERSION = '2.25.2'; // x-release-please-version
@@ -14,7 +14,7 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
 (function () {
     'use strict';
 
-    const VERSION = '2.25.2';
+    const VERSION = '2.25.3';
 
     // ============================================================
     //  SETTINGS SYSTEM
@@ -1616,6 +1616,13 @@ var GeoPixelconsLibrary = (function createGeoPixelconsLibrary() {
     //  UI: CHANGELOG MODAL
     // ============================================================
     const CHANGELOG = [
+        {
+            version: '2.25.3',
+            date: '2027-01-02',
+            items: [
+                { type: 'changed', extensions: ['Paint Menu Controls'], text: 'The paint menu\'s collapse button now hides the palette instead of sliding the menu off screen' },
+            ]
+        },
         {
             version: '2.25.2',
             date: '2027-01-02',
@@ -19461,18 +19468,17 @@ window.changeColor=function(color){
                     #paintLayerOptionsMobile:not(.hidden):has([data-gpc-layer-charge]) {
                         order: 1; flex: 0 0 100%; justify-content: flex-start;
                     }
-                    /* Leave the layer and Paint rows on screen at either dock while the palette is folded. */
-                    #bottomControls.gpc-pmc-collapsed:has([role="radio"][data-gpc-layer-charge]:nth-child(2)) {
-                        --gpc-pmc-fold-y: 0px;
-                    }
-                    #bottomControls.gpc-pmc-collapsed .gpc-pmc-scale-content:has([data-gpc-layer-charge]:nth-child(2))
+                    /* Folding keeps the panel docked and hides everything but the
+                       layer and Paint rows. A layer row the site hides stays hidden. */
+                    #bottomControls.gpc-pmc-collapsed .gpc-pmc-scale-content
                         > :not(#gpc-paint-menu-toolbar, #paintLayerBar, :has(#commitBtn, #commitBtnMobile, #paintLayerOptionsMobile)) {
                         display: none !important;
                     }
-                    #bottomControls.gpc-pmc-collapsed .gpc-pmc-scale-content:has([data-gpc-layer-charge]:nth-child(2))
-                        > #gpc-native-top-bar.gpc-hidden { display: flex !important; }
-                    #bottomControls.gpc-pmc-collapsed #mobilePanel:has(#paintLayerOptionsMobile [data-gpc-layer-charge]:nth-child(2))
-                        #mobileColorsToggle { display: none; }
+                    /* The overhaul's alternate view hides the Paint row; folding brings it back. */
+                    #bottomControls.gpc-pmc-collapsed .gpc-pmc-scale-content > #gpc-native-top-bar.gpc-hidden { display: flex !important; }
+                    #bottomControls.gpc-pmc-collapsed #mobileColorsToggle { display: none; }
+                    /* Without the Colors button the phone's top strip only needs its text's height. */
+                    #bottomControls.gpc-pmc-collapsed #mobilePanel :has(> #paintLayerOptionsMobile) { height: auto; }
                 `;
             };
             const ensureContent = () => {
@@ -19774,8 +19780,6 @@ window.changeColor=function(color){
         // --- 4. LOGIC ENGINE ---
 
         const updateState = () => {
-            const COLLAPSE_OFFSET = 48;
-
             // Vertical docking
             if (isTop) {
                 bottomControls.style.bottom = 'auto';
@@ -19825,13 +19829,12 @@ window.changeColor=function(color){
                 if (compactBrush2) { compactBrush2.style.borderRadius = '8px 8px 0 0'; compactBrush2.style.borderBottom = 'none'; compactBrush2.style.borderTop = ''; }
             }
 
+            // The stylesheet above does the folding; the panel itself never moves for it.
             bottomControls.classList.toggle('gpc-pmc-collapsed', isCollapsed);
-            const foldY = isTop ? `calc(-100% + ${COLLAPSE_OFFSET}px)` : `calc(100% - ${COLLAPSE_OFFSET}px)`;
-            const yTransform = isCollapsed ? `translateY(var(--gpc-pmc-fold-y, ${foldY}))` : 'translateY(0)';
 
             bottomControls.style.left = '50%';
             bottomControls.style.right = 'auto';
-            bottomControls.style.transform = `translateX(calc(-50% + ${dragOffsetX}px)) ${yTransform}`;
+            bottomControls.style.transform = `translateX(calc(-50% + ${dragOffsetX}px))`;
             toggleBtn.innerHTML = isCollapsed
                 ? (isTop ? '▼' : '▲')
                 : (isTop ? '▲' : '▼');
